@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { ObstacleKind } from "../sim/track";
 import { place, type AssetLibrary } from "./assets";
 import { torchFlame } from "./living";
+import { buildBarricade } from "./barricades";
 import { statueTint, stoneBox, tintTo, woodMaterial, ropeMaterial } from "./temple-scenery";
 
 /**
@@ -20,7 +21,9 @@ const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y:
   return m;
 };
 
-export function buildObstacle(lib: AssetLibrary, section: string, kind: ObstacleKind, id: number): THREE.Group {
+export function buildObstacle(lib: AssetLibrary, section: string, kind: ObstacleKind, id: number, len?: number): THREE.Group {
+  // lane-wide barricades are the main look; the themed prop obstacles mix in for variety
+  if ((kind === "low" || kind === "high" || kind === "wall") && (len !== undefined || id % 3 !== 2)) return buildBarricade(section, kind, len);
   const g = new THREE.Group();
   const add = (name: string, x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1) => {
     const o = place(lib, name, x, y, z, ry, s);

@@ -85,7 +85,14 @@ export function Home({ nav }: { nav: Nav }) {
     setMode(m);
     localStorage.setItem("last-mode", m);
   };
-  const play = () => nav({ name: "run", reviewerId: last?.id ?? null, mode });
+  // START (or tapping the scene) opens the mode picker; a run only starts from there
+  const [picking, setPicking] = useState(false);
+  const play = () => setPicking(true);
+  const start = (m: Mode) => {
+    setMode(m);
+    localStorage.setItem("last-mode", m);
+    nav({ name: "run", reviewerId: last?.id ?? null, mode: m });
+  };
   const goalDone = Math.min(a.answeredToday, goal);
 
   return (
@@ -153,6 +160,8 @@ export function Home({ nav }: { nav: Nav }) {
         </div>
       </section>
 
+      {picking && <ModePicker current={mode} best={profile.bestDistance} onPick={start} onClose={() => setPicking(false)} />}
+
       <div className="home-below">
         <div className="card">
           <div className="row spread">
@@ -202,6 +211,38 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div style={{ textAlign: "center" }}>
       <div style={{ fontWeight: 800, fontSize: "1.2em" }}>{value}</div>
       <div className="muted small">{label}</div>
+    </div>
+  );
+}
+
+const MODES: { id: Mode; title: string; area: string; blurb: string; emblem: string }[] = [
+  { id: "city", title: "Sky Town Dash", area: "Market · Skyship Docks · Castle Ramparts", blurb: "Three lanes, long trains and barricades. Dodge, jump and slide through the floating town.", emblem: "🏰" },
+  { id: "temple", title: "Ruins Run", area: "Jungle · Temple Halls · Cliffside Falls", blurb: "Turn at the corners or fall. Escape the raiders through ancient ruins.", emblem: "🗿" },
+];
+
+/** Choose the game mode before a run starts. */
+function ModePicker({ current, best, onPick, onClose }: { current: Mode; best: number; onPick: (m: Mode) => void; onClose: () => void }) {
+  return (
+    <div className="mode-sheet" role="dialog" aria-modal="true" aria-label="Choose a game mode" onClick={onClose}>
+      <div className="mode-sheet-inner" onClick={(e) => e.stopPropagation()}>
+        <div className="mode-sheet-head">
+          <span>Choose your run</span>
+          <button className="mode-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        {MODES.map((m) => (
+          <button key={m.id} className={`mode-pick ${m.id} ${m.id === current ? "last" : ""}`} onClick={() => onPick(m.id)} aria-label={`Play ${m.title}`}>
+            <span className="mode-pick-emblem">{m.emblem}</span>
+            <span className="mode-pick-body">
+              <span className="mode-pick-title">{m.title}</span>
+              <span className="mode-pick-area">{m.area}</span>
+              <span className="mode-pick-blurb">{m.blurb}</span>
+            </span>
+            <span className="mode-pick-go">PLAY</span>
+            {m.id === current && <span className="mode-pick-tag">Last played</span>}
+          </button>
+        ))}
+        <div className="mode-sheet-foot">Best run: <b>{best.toLocaleString()} m</b></div>
+      </div>
     </div>
   );
 }

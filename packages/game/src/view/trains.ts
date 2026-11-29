@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Rng } from "../sim/rng";
-import { place, type AssetLibrary } from "./assets";
+import { bake, place, type AssetLibrary } from "./assets";
 import { glowMaterial } from "./living";
 
 /**
@@ -215,7 +215,29 @@ function carriage(lib: AssetLibrary, section: string, len: number, rng: Rng, fro
   return g;
 }
 
+const trainCache = new Map<string, THREE.Group>();
+
+/** A train, built once per look and length, merged into a few meshes (cheap to draw), then cloned. */
 export function buildTrain(lib: AssetLibrary, section: string, len: number, id: number, moving: boolean): THREE.Group {
+  const key = `${section}:${Math.round(len)}:${id % 3}:${moving}`;
+  let proto = trainCache.get(key);
+  if (!proto) {
+    const raw = assembleTrain(lib, section, Math.round(len), id % 3, moving);
+    proto = new THREE.Group();
+    // animated bits (pennants, headlamp glows) stay separate; everything else is baked
+    const live: THREE.Object3D[] = [];
+    raw.traverse((o) => { if (o.userData.anim || (o as THREE.Sprite).isSprite) live.push(o); });
+    for (const o of live) o.removeFromParent();
+    for (const m of bake([raw])) proto.add(m);
+    for (const o of live) proto.add(o);
+    trainCache.set(key, proto);
+  }
+  const out = proto.clone(true);
+  out.scale.z = len / Math.round(len);
+  return out;
+}
+
+function assembleTrain(lib: AssetLibrary, section: string, len: number, id: number, moving: boolean): THREE.Group {
   const rng = new Rng(`train-${id}`);
   const out = new THREE.Group();
   const gap = 0.7;

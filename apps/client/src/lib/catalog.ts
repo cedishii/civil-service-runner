@@ -53,7 +53,12 @@ export const UPGRADES = {
   double: { name: "Double coins", description: "Every coin counts twice" },
 } as const;
 export type UpgradeId = keyof typeof UPGRADES;
-export const UPGRADE_COSTS = [150, 300, 600, 1200, 2400];
+/**
+ * Upgrade prices. Each level adds the same +3 s, so later seconds cost progressively more (about
+ * ×2 per level early, easing to ×1.7): level 1 is a couple of good runs, maxing one power-up is a
+ * long-term goal (13,750 coins).
+ */
+export const UPGRADE_COSTS = [450, 1000, 2000, 3800, 6500];
 export const upgradeSeconds = (level: number) => 10 + 3 * level;
 
 /** Consumables: bought in packs, used up when you play. */

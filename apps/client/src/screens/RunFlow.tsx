@@ -23,10 +23,21 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
   const session = useMemo(() => {
     const runId = `run-${Date.now()}-${runKey}`;
     const pool = store.activePool(reviewerId);
-    const plan = buildSession({ questions: pool, cards: store.state.cards, events: store.eventsOf(reviewerId), scheduler: store.scheduler, now: new Date(), size: 40 });
+    const events = store.eventsOf(reviewerId);
+    // questions shown in the last few runs are skipped (until the pool runs out), and a question
+    // answered correctly in the last 24 h pays only a fraction of the coins: no farming repeats
+    const recent = recentRunQuestions();
+    const dayAgo = Date.now() - 86_400_000;
+    const recentCorrect = new Set(events.filter((e) => e.correct && Date.parse(e.answeredAt) > dayAgo).map((e) => e.questionId));
+    const plan = buildSession({ questions: pool, cards: store.state.cards, events, scheduler: store.scheduler, now: new Date(), size: 40, avoid: recent, game: true });
+    const shownThisRun: string[] = [];
     const provider = new SessionProvider(
       plan.items,
       (q, correct, input, responseMs, shown, encounter) => {
+        if (!shownThisRun.includes(q.id)) {
+          shownThisRun.push(q.id);
+          rememberRunQuestions(runId, shownThisRun);
+        }
         void store.recordAnswer({
           question: q,
           input,
@@ -41,6 +52,7 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
       },
       Math.random,
       pool,
+      (q) => (recentCorrect.has(q.id) ? 0.2 : 1),
     );
     return { runId, provider: pool.length ? provider : null };
     // a new session per run
@@ -89,4 +101,25 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
       {reporting && <ReportDialog questionId={reporting} onClose={() => setReporting(null)} />}
     </>
   );
+}
+
+// ---------- recently shown questions (kept on the device, last 3 runs) ----------
+
+const RECENT_KEY = "recent-run-questions";
+function recentRunQuestions(): Set<string> {
+  try {
+    const runs = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as { id: string; q: string[] }[];
+    return new Set(runs.flatMap((r) => r.q));
+  } catch {
+    return new Set();
+  }
+}
+function rememberRunQuestions(runId: string, ids: string[]) {
+  try {
+    const runs = (JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as { id: string; q: string[] }[]).filter((r) => r.id !== runId);
+    runs.push({ id: runId, q: ids });
+    localStorage.setItem(RECENT_KEY, JSON.stringify(runs.slice(-3)));
+  } catch {
+    /* storage full or blocked: selection still randomises */
+  }
 }

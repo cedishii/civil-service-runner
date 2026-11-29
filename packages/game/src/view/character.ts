@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { proportionsFor } from "./assets";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Accessory, Cosmetics } from "./game-view";
@@ -207,6 +208,7 @@ export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, bo
   const holder = new THREE.Group();
   scene.add(holder);
   let mixer: THREE.AnimationMixer | null = null;
+  let pose: () => void = () => {};
   let disposed = false;
   void loadGltf(url).then((g) => {
     if (disposed) return;
@@ -214,6 +216,7 @@ export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, bo
     model.scale.setScalar(1.3);
     holder.add(model);
     mixer = new THREE.AnimationMixer(model);
+    pose = proportionsFor(model);
     const idle = g.animations.find((a) => a.name === "idle");
     if (idle) mixer.clipAction(idle).play();
     if (boardColor) {
@@ -234,6 +237,7 @@ export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, bo
       camera.updateProjectionMatrix();
     }
     mixer?.update((t - last) / 1000);
+    pose();
     last = t;
     holder.rotation.y = Math.sin(t / 1800) * 0.6;
     renderer.render(scene, camera);
@@ -272,6 +276,7 @@ export function characterPortrait(url: string): Promise<string> {
         if (idle) {
           mixer.clipAction(idle).play();
           mixer.update(0.4);
+          proportionsFor(model)();
         }
         scene.add(model);
         r.render(scene, camera);

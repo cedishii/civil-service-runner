@@ -18,7 +18,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
  * character makes them wave.
  */
 
-const CHAR = 2.6;
+const CHAR = 2.75;
 const F = 2.4; // furniture kit scale (kit units → metres next to the characters)
 const HOME = new THREE.Vector2(0, 0.4);
 
@@ -489,6 +489,7 @@ export class LobbyView {
     const idle = this.current === "idle";
     root.rotation.z = idle ? Math.sin(this.time * 0.9) * 0.025 : 0;
     this.rig.mixer.update(dt);
+    this.rig.pose();
 
     for (const o of this.live) {
       if (o.userData.drift) {

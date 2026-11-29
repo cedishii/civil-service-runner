@@ -17,9 +17,10 @@ npx playwright test      # end-to-end on the production build (vite preview)
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit tests (7 files, 77 tests; fairness autopilot 2.5 km × 25 seeds) | `npx vitest run` | **77 passed** |
+| Unit tests (7 files, 83 tests: fairness 2.5 km × 25 seeds, reachability, empty-gap, question rotation) | `npx vitest run` | **83 passed** |
 | Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
-| End-to-end (runner, import, temple mode, screens, countdown gating in both modes) | `npx playwright test` | **passed** |
+| End-to-end (runner, import, temple mode, screens, countdown gating, pause/resume/end during countdown) | `npx playwright test` | **passed** |
+| Visual QA: tricks and board stance, mode picker | `ART_QA=1 npx playwright test art-tricks art-lobby` | **reviewed** |
 | Visual QA: trains in each town area | `ART_QA=1 npx playwright test art-trains` | **reviewed** |
 | Visual QA frames (both modes: jump apex, slide, corner, pursuers) | `ART_QA=1 npx playwright test art` | **reviewed** |
 | Visual QA: every world area, corner and gateway in both modes; lobby activities | `ART_QA=1 npx playwright test art-sections art-lobby` | **reviewed** |

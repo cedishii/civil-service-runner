@@ -80,11 +80,12 @@ function docks(ctx: Ctx, variant: number) {
     const side = -1;
     for (let z = 2; z < TILE - 6; z += 12) {
       if (rng.next() < 0.5) {
-        P(ctx, "h:structure", side * 8.2, 0, z + 3, Math.PI / 2, 1.6);
-        P(ctx, "h:structure-roof", side * 8.2, 3.5, z + 3, Math.PI / 2, 1.6);
+        P(ctx, "h:structure", side * 8.6, 0, z + 3, Math.PI / 2, 2.1);
+        P(ctx, "h:structure-roof", side * 8.6, 4.6, z + 3, Math.PI / 2, 2.1);
       } else {
-        const h = townhouse(ctx.lib, rng, 2, rng.int(2, 3), "+x");
-        h.position.set(-6.2 - KIT, 0, z);
+        const h = townhouse(ctx.lib, rng, 2, rng.int(2, 4), "+x");
+        h.scale.setScalar(1.3);
+        h.position.set(-6.2 - KIT * 1.3, 0, z);
         ctx.parts.push(h);
       }
       // cargo stacks by the doors
@@ -96,7 +97,7 @@ function docks(ctx: Ctx, variant: number) {
     for (let z = 4; z < TILE; z += 6.24) P(ctx, "p:block-grass-overhang-large", side * 7.6, -3, z, 0, KIT);
   }
   // lanterns
-  for (let z = 5; z < TILE; z += 10) P(ctx, "lantern", ((Math.round(z / 10) + variant) % 2 ? 1 : -1) * (ROAD_HALF - 0.4), 0, z, 0, 2.2);
+  for (let z = 5; z < TILE; z += 10) P(ctx, "lantern", ((Math.round(z / 10) + variant) % 2 ? 1 : -1) * (ROAD_HALF - 0.4), 0, z, 0, 2.7);
 }
 
 // ---------- Castle Ramparts ----------
@@ -143,6 +144,123 @@ function ramparts(ctx: Ctx, variant: number) {
   }
   // the far keep on the horizon
   if (variant % 3 === 0 && q !== "low") tower(ctx, ts * 60, 20, 6, -30, 9, "c:tower-square-roof");
+}
+
+// ---------- lanes and overhead structures ----------
+
+let trackMat: THREE.MeshStandardMaterial | null = null;
+let railMat: THREE.MeshStandardMaterial | null = null;
+/** A gravel track bed with wooden sleepers, painted at runtime, one per lane. */
+function trackMaterial(): THREE.MeshStandardMaterial {
+  if (trackMat) return trackMat;
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  const rng = new Rng("ballast");
+  g.fillStyle = "#7a6656";
+  g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 900; i++) {
+    const v = 90 + rng.int(0, 60);
+    g.fillStyle = `rgb(${v + 20},${v + 8},${v})`;
+    g.fillRect(rng.next() * 128, rng.next() * 256, 2 + rng.next() * 3, 2 + rng.next() * 3);
+  }
+  for (let y = 8; y < 256; y += 32) {
+    g.fillStyle = "#5a3d26";
+    g.fillRect(6, y, 116, 14);
+    g.fillStyle = "rgba(255,230,190,0.18)";
+    g.fillRect(6, y, 116, 3);
+    g.fillStyle = "rgba(0,0,0,0.35)";
+    g.fillRect(6, y + 14, 116, 3);
+  }
+  // soft edges so the bed blends into the cobbles
+  const grad = g.createLinearGradient(0, 0, 128, 0);
+  grad.addColorStop(0, "rgba(140,115,86,0.9)");
+  grad.addColorStop(0.08, "rgba(140,115,86,0)");
+  grad.addColorStop(0.92, "rgba(140,115,86,0)");
+  grad.addColorStop(1, "rgba(140,115,86,0.9)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  trackMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+  return trackMat;
+}
+
+/** Three lanes of track (bed, sleepers, two steel rails each) so lanes read at a glance. */
+function laneTracks(ctx: Ctx) {
+  railMat ??= new THREE.MeshStandardMaterial({ color: "#c9cdd6", metalness: 0.85, roughness: 0.3 });
+  for (const lx of [2.2, 0, -2.2]) {
+    const geo = new THREE.PlaneGeometry(1.9, TILE).rotateX(-Math.PI / 2);
+    const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), (uv.getY(i) * TILE) / 8);
+    const bed = new THREE.Mesh(geo, trackMaterial());
+    bed.position.set(lx, 0.035, TILE / 2);
+    ctx.parts.push(bed);
+    for (const rx of [-0.58, 0.58]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, TILE), railMat);
+      rail.position.set(lx + rx, 0.09, TILE / 2);
+      ctx.parts.push(rail);
+    }
+  }
+}
+
+const LIGHT_COLORS = ["#4ef0c0", "#ff4d5e", "#3fa7ff", "#ffd23f", "#c06cff"];
+let gantryMat: THREE.MeshStandardMaterial | null = null;
+const bulbMats = new Map<string, THREE.MeshStandardMaterial>();
+/**
+ * A steel gantry over the street every 20 m with cables strung to the next one and little coloured
+ * lantern lights hanging from them: frames the view and sells depth and speed.
+ */
+function gantries(ctx: Ctx, height = 7.2) {
+  gantryMat ??= new THREE.MeshStandardMaterial({ color: "#1f1d26", roughness: 0.6, metalness: 0.4 });
+  const half = 5.0;
+  for (const z of [0, 20]) {
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, height, 0.28), gantryMat);
+      post.position.set(side * half, height / 2, z + 0.5);
+      ctx.parts.push(post);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.3, 0.3, 0.3), gantryMat);
+    beam.position.set(0, height, z + 0.5);
+    ctx.parts.push(beam);
+    for (let x = -3.3; x <= 3.3; x += 2.2) {
+      const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.12), gantryMat);
+      hanger.position.set(x, height - 0.3, z + 0.5);
+      ctx.parts.push(hanger);
+    }
+  }
+  // cables sagging between gantries, each carrying lantern lights
+  const cables = new THREE.Group();
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x1a1820 });
+  let k = 0;
+  for (let x = -3.3; x <= 3.3; x += 2.2) {
+    for (const [z0, z1] of [[0.5, 20.5], [20.5, 40.5]] as const) {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        pts.push(new THREE.Vector3(x, height - 0.45 - Math.sin(t * Math.PI) * 1.4, z0 + (z1 - z0) * t));
+      }
+      cables.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+      for (let i = 3; i < 16; i += 4) {
+        const color = LIGHT_COLORS[(k++ + Math.round(x)) % LIGHT_COLORS.length]!;
+        let m = bulbMats.get(color);
+        if (!m) {
+          m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.4 });
+          bulbMats.set(color, m);
+        }
+        const shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.3, 10, 1, true), m);
+        const p = pts[i]!;
+        shade.position.set(p.x, p.y - 0.25, p.z);
+        cables.add(shade);
+      }
+    }
+  }
+  cables.userData.anim = "sway";
+  cables.userData.phase = 0.3;
+  ctx.live.push(cables);
 }
 
 // ---------- shared street life ----------
@@ -211,12 +329,18 @@ export function buildCityTile(lib: AssetLibrary, section: string, variant: numbe
   const ctx: Ctx = { lib, rng: new Rng(`city-${section}-${variant}-${kind}`), q: quality, parts: [], live: [] };
   if (section === "docks") {
     docks(ctx, variant);
-    if (variant % 2 === 0) bunting(ctx, 18, 6.2);
-  } else if (section === "ramparts") ramparts(ctx, variant);
-  else {
+    laneTracks(ctx);
+    if (variant % 2 === 0) gantries(ctx, 6.8);
+    else bunting(ctx, 18, 6.2);
+  } else if (section === "ramparts") {
+    ramparts(ctx, variant);
+    laneTracks(ctx);
+  } else {
     // the market town, its street life, and the gate on gateway stretches
     const base = buildTile(lib, variant, quality);
-    if (variant % 3 !== 2) {
+    laneTracks(ctx);
+    if (variant % 3 !== 2) gantries(ctx);
+    else {
       bunting(ctx, 10);
       if (quality !== "low") bunting(ctx, 30, 7.2);
     }

@@ -28,3 +28,35 @@ for (const mode of ["city", "temple"] as const) {
     await expect(page.locator(".intro")).toHaveCount(0, { timeout: 10_000 });
   });
 }
+
+test("pause works during the countdown: it freezes, resumes where it was, and End run quits", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => { localStorage.setItem("e2e-hooks", "1"); localStorage.setItem("last-mode", "city"); });
+  await page.goto("/");
+  await page.getByText("Daily goal").waitFor();
+  await page.evaluate(() => (window as any).__store.updateSettings({ quality: "low" }));
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Start run" }).click();
+  await page.locator(".intro").waitFor({ timeout: 60_000 });
+  // pause straight away
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await page.waitForTimeout(5000); // longer than the whole countdown
+  expect(await page.evaluate(() => (window as any).__sim.z)).toBe(0);
+  // resume: the countdown continues (the run doesn't jump straight into play)
+  await page.getByRole("button", { name: "Resume" }).click();
+  await page.locator(".intro").waitFor();
+  expect(await page.evaluate(() => (window as any).__sim.z)).toBe(0);
+  await page.waitForFunction(() => (window as any).__sim.z > 3, null, { timeout: 30_000 });
+  // and a fresh run can be ended during its countdown
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "End run" }).click();
+  await expect(page.getByText("Run complete")).toBeVisible();
+  await page.getByRole("button", { name: "Run again" }).click().catch(() => {});
+  await page.locator(".intro").waitFor({ timeout: 60_000 }).catch(() => {});
+  if (await page.locator(".intro").isVisible()) {
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("button", { name: "End run" }).click();
+    await expect(page.getByText("Run complete")).toBeVisible();
+  }
+});

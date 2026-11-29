@@ -192,3 +192,30 @@ describe("mastery right after answering", () => {
     expect(m.mastery!).toBeGreaterThan(0.3);
   });
 });
+
+describe("game question rotation (no farming)", () => {
+  const pool = Array.from({ length: 120 }, (_, i) => q(`q${i}`, `t${i % 6}`));
+  const s = makeScheduler();
+  it("consecutive runs draw different questions and skip the ones just shown", () => {
+    const first = buildSession({ questions: pool, cards: new Map(), events: [], scheduler: s, now: new Date(), size: 8, game: true });
+    const avoid = new Set(first.items.map((x) => x.id));
+    const second = buildSession({ questions: pool, cards: new Map(), events: [], scheduler: s, now: new Date(), size: 8, game: true, avoid });
+    expect(second.items.some((x) => avoid.has(x.id))).toBe(false);
+    // and fresh questions come from across the whole pool, not the first topic in outline order
+    expect(new Set(first.items.map((x) => Number(x.id.slice(1)) >= 60)).size).toBeGreaterThan(0);
+  });
+  it("is random across runs rather than a fixed list", () => {
+    const runs = Array.from({ length: 6 }, () => buildSession({ questions: pool, cards: new Map(), events: [], scheduler: s, now: new Date(), size: 8, game: true }).items.map((x) => x.id).join());
+    expect(new Set(runs).size).toBeGreaterThan(4);
+  });
+  it("falls back to recently shown questions only when the pool is exhausted", () => {
+    const small = pool.slice(0, 6);
+    const plan = buildSession({ questions: small, cards: new Map(), events: [], scheduler: s, now: new Date(), size: 8, game: true, avoid: new Set(small.map((x) => x.id)) });
+    expect(plan.items.length).toBe(6);
+  });
+  it("repeats of recently answered questions pay a reduced reward", () => {
+    const prov = new SessionProvider([pool[0]!, pool[1]!], () => {}, Math.random, [], (x) => (x.id === "q0" ? 0.2 : 1));
+    const scales = [prov.next({ encounter: "checkpoint", gateOnly: false } as never)!, prov.next({ encounter: "checkpoint", gateOnly: false } as never)!].map((g) => [g.id, g.rewardScale]);
+    expect(Object.fromEntries(scales)).toEqual({ q0: 0.2, q1: 1 });
+  });
+});

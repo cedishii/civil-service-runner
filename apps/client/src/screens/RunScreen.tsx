@@ -171,8 +171,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
 
     // nothing moves before GO: input is ignored and the simulation doesn't advance
     let live = false;
+    // pausing works at any time, even during the countdown (which then waits)
     const detach = attachInput(canvas, (i: Intent) => live && sim.input(i), () => {
-      if (!live) return;
       sim.pause();
       setState(sim.state);
     });
@@ -187,7 +187,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       const dt = (t - last) / 1000;
       last = t;
       statsRef.current.add(dt * 1000);
-      if (!live) {
+      if (!live && sim.state !== "paused") {
         introT += Math.min(dt, 0.05);
         const next: IntroStage = introT < INTRO_BANNER ? "banner" : introT < INTRO_BANNER + COUNT ? 3 : introT < INTRO_BANNER + COUNT * 2 ? 2 : introT < INTRO_GO ? 1 : "go";
         if (next !== stage) {
@@ -201,7 +201,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           live = true;
           setTimeout(() => setIntro(null), 650);
         }
-      } else sim.update(dt);
+      } else if (live) sim.update(dt);
       view.render(dt);
       // the soundtrack builds with the run: mysterious at first, full force after ~1.8 km;
       // it eases back while a question is open so the player can think
@@ -264,13 +264,12 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
   return (
     <div className="run">
       <canvas ref={canvasRef} aria-label="Runner game. Swipe or use arrow keys." />
-      {intro !== null && <IntroOverlay stage={intro} mode={mode} />}
+      {intro !== null && state !== "paused" && <IntroOverlay stage={intro} mode={mode} />}
       <div className="hud">
         <button
           className="pill"
           aria-label="Pause"
           onClick={() => {
-            if (intro !== null && intro !== "go") return;
             sim?.pause();
             setState(sim?.state ?? "paused");
           }}
@@ -299,13 +298,23 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         <div className="banner" aria-live="assertive">
           <div className="topic">{gate.question.topicLabel} · run into your answer</div>
           <RichText text={gate.question.prompt} />
+          <div className="gate-choices">
+            {gate.choicesByLane.map((c, lane) =>
+              c ? (
+                <div key={lane} className="gate-choice">
+                  <span className="gate-letter">{String.fromCharCode(65 + lane)}</span>
+                  <span className="gate-text"><RichText text={c.text} /></span>
+                </div>
+              ) : null,
+            )}
+          </div>
         </div>
       )}
       {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
       {settings.showFps && <div className="fps">{hud.fps}</div>}
 
       {settings.onScreenButtons && state === "running" && (
-        <div style={{ position: "absolute", bottom: 16, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 10 }}>
+        <div className="run-controls" style={{ position: "absolute", bottom: 16, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 10 }}>
           {(["left", "jump", "slide", "right"] as Intent[]).map((i) => (
             <button key={i} className="btn" style={{ background: "#252b48cc", minWidth: 64 }} onPointerDown={() => intent(i)} aria-label={i}>
               {({ left: "◀", jump: "▲", slide: "▼", right: "▶" } as Record<string, string>)[i]}

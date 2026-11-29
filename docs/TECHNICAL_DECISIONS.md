@@ -39,6 +39,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-029 | Game modes as a sim option (`city`, `temple`); WebAudio engine with file-or-generated music and Kenney CC0 sound effects | Accepted |
 | TD-030 | World areas per mode (view-only), lazily built tiles by area/kind, 3D lobby with an activity scheduler, layered intensity music | Accepted |
 | TD-031 | Trains as a long obstacle kind with a length; town pacing; gated start countdown; louder mastered music | Accepted |
+| TD-032 | Trimmed chunks with safe seams and reachability checks; curved-world shader; visual-only tricks; anti-farming question rotation | Accepted |
 
 ---
 
@@ -280,3 +281,12 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Countdown:** the run screen freezes the simulation and ignores input during a 3.75 s intro (tile reveal + banner, then 3/2/1); the world view's `introT` drives a camera arc that stays within the path's width. The music sits at level 0 until GO.
 - **Music:** scores at 118/128 BPM, sub-bass, waveshaper saturation, a convolution hall on chants/brass/choir, a sidechain pump in the town, chants from level 2, and an impact on each step up. Bus: compressor (−20 dB, 3:1) → limiter (−1.5 dB). Measured offline at the 75% default: Ruins −12.5 → −9 dB RMS, town −14.4 → −11.2 dB, peaks ≤ 0.76 (about 8–12 dB louder than v0.5 with headroom kept). A first attempt with heavy makeup gain measured −6.5 dB and pinned the limiter; it was rejected as crushed. Chant and choir voice counts were reduced to keep phone CPU in check.
 - **UI:** hand-drawn SVG icons (`components/GameIcon.tsx`) replace emoji; the lobby HUD and tab bar follow the owner's reference screenshots for structure and polish, with our own art and identity.
+
+## TD-032: Density, curved world, tricks, question rotation
+
+- **Date:** 2026-11-30 · **Status:** Accepted (owner: too many idle seconds, wanted Subway-Surfers-style perspective, tricks, a lively board, taller characters, a mode picker, safe areas, pause in the countdown, pricier upgrades, no question farming)
+- **Density:** templates are trimmed to 6 m before their first and 8 m after their last obstacle (`trimOf`); seams between chunks keep 14 m between lane blockers and 16 m between jump/slide obstacles; walls can have a length. A gap test measures the longest obstacle-free stretch in seconds over 6 seeds × 2.5 km (town < 2.3 s, Ruins < 3.0 s).
+- **Fairness:** `templateIsPassable` is now a reachability check (lanes are entered only while open); a test forbids a slide obstacle within 18 m after a required jump. The test autopilot changes lanes in the air, looks further ahead for long blockers and prefers lanes with room to react.
+- **Curved world:** `view/curve.ts` patches each material's vertex shader (shared uniform, capped at 140 m): y −= k·z², x += b·z², with slow drifts of k and b for rises, dips and bends. Shadows and the sky stay flat. Visual only.
+- **Tricks and riding:** chosen on jump/slide events and applied as rotations about the hips after the simulated pose; the board stance adjusts bones after the mixer. Proportions (longer legs) are re-applied after each mixer update only to freshly written values (the clips animate bone scale).
+- **Questions:** `buildSession({ game: true, avoid })` randomises within priority groups and draws fresh items from the whole pool; the run remembers the last 3 runs' questions on the device; `SessionProvider` sets `rewardScale` (0.2 for questions answered correctly in the last 24 h), which the sim applies to coin rewards. The fallback pool is shuffled.

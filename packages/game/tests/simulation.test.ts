@@ -57,7 +57,7 @@ function autopilot(sim: RunSimulation) {
       return e.z + h - sim.z > from && e.z - h - sim.z < to;
     });
   const v = sim.speed;
-  const near = blockers(sim.lane, 0, v * 0.7 + 4).sort((a, b) => a.z - halfDepth(a) - (b.z - halfDepth(b)))[0];
+  const near = blockers(sim.lane, 0, v * 1.1 + 6).sort((a, b) => a.z - halfDepth(a) - (b.z - halfDepth(b)))[0];
   if (!near) return;
   const d = near.z - halfDepth(near) - sim.z;
   if (near.kind === "low") {
@@ -71,8 +71,10 @@ function autopilot(sim: RunSimulation) {
   // wall/cart/train: head for the nearest lane that stays clear, stepping through a lane only if it is clear for now
   const clearFor = (l: number, to: number) => blockers(l, -2, to).every((e) => e.kind === "low" || e.kind === "high");
   // don't swerve into a jump/slide obstacle that's too close to react to
-  const roomy = (l: number) => blockers(l, -1, 3).length === 0;
-  const safe = [0, 1, 2].filter((l) => l !== sim.lane && clearFor(l, Math.max(d + 6, 8)) && roomy(l)).sort((a, b) => Math.abs(a - sim.lane) - Math.abs(b - sim.lane));
+  const roomy = (l: number) => blockers(l, -1, 0.3 * v + 1).length === 0;
+  const open = [0, 1, 2].filter((l) => l !== sim.lane && clearFor(l, Math.max(d + 6, 8)));
+  const pref = open.filter(roomy);
+  const safe = (pref.length ? pref : open.filter((l) => blockers(l, -1, 3).length === 0)).sort((a, b) => Math.abs(a - sim.lane) - Math.abs(b - sim.lane));
   const target = safe[0];
   if (target === undefined) return;
   const step = target < sim.lane ? sim.lane - 1 : sim.lane + 1;
@@ -83,6 +85,13 @@ describe("track templates", () => {
   it("never block all three lanes with walls or carts in one row", () => {
     for (const tpl of TEMPLATES) for (const row of tpl.rows) expect(rowIsPassable(row), tpl.name).toBe(true);
   });
+  it("never put a slide obstacle within a jump's landing distance (18 m) after a jump the runner must make", () => {
+    for (const tpl of TEMPLATES) {
+      const lows = tpl.rows.flatMap((r) => r.items.filter((i) => i.kind === "low").map((i) => ({ dz: r.dz, lane: i.lane, all: r.items.filter((x) => x.kind === "low").length === 3 })));
+      const highs = tpl.rows.flatMap((r) => r.items.filter((i) => i.kind === "high").map((i) => ({ dz: r.dz, lane: i.lane })));
+      for (const lo of lows) for (const hi of highs) if (hi.dz > lo.dz && (lo.all || lo.lane === hi.lane)) expect(hi.dz - lo.dz, tpl.name).toBeGreaterThanOrEqual(18);
+    }
+  });
   it("always leave a free lane along the whole template, trains included", () => {
     for (const tpl of TEMPLATES) expect(templateIsPassable(tpl), tpl.name).toBe(true);
   });
@@ -90,6 +99,35 @@ describe("track templates", () => {
     for (const tpl of TEMPLATES) for (const row of tpl.rows) for (const i of row.items) if (i.kind === "train") {
       expect(row.dz - (i.len ?? 0) / 2, tpl.name).toBeGreaterThanOrEqual(6);
       expect(row.dz + (i.len ?? 0) / 2, tpl.name).toBeLessThanOrEqual(tpl.length - 10);
+    }
+  });
+  it("never leaves long empty stretches: the gap between obstacles stays under ~2.3 s of running", () => {
+    for (const mode of ["city", "temple"] as const) {
+      let worst = 0;
+      let where = "";
+      let total = 0;
+      let count = 0;
+      for (let seed = 0; seed < 6; seed++) {
+        const sim = new RunSimulation({ seed: `gaps-${seed}`, provider: noQuestions, encounterSpacing: null, mode });
+        sim.z = 2500;
+        (sim as unknown as { fillTrack(): void }).fillTrack();
+        const marks = [...sim.entities.filter((e) => ["low", "high", "wall", "cart", "train"].includes(e.kind)).map((e) => ({ from: e.z - halfDepth(e), to: e.z + halfDepth(e) })),
+          ...sim.junctions.map((j) => ({ from: j.z - 4, to: j.z + 4 }))].sort((a, b) => a.from - b.from);
+        let reach = 150;
+        for (const m of marks) {
+          if (m.to < 150) continue;
+          if (m.from > reach) {
+            const secs = (m.from - reach) / speedAt(reach);
+            if (secs > worst) where = `${mode} seed ${seed} at ${Math.round(reach)}..${Math.round(m.from)} m`;
+            worst = Math.max(worst, secs);
+            total += secs;
+            count++;
+          }
+          reach = Math.max(reach, m.to);
+        }
+      }
+      console.log(mode, "worst gap", worst.toFixed(2), "s, mean", (total / count).toFixed(2), "s", where);
+      expect(worst, mode).toBeLessThan(mode === "temple" ? 3.0 : 2.3); // corners keep a clear 22 m approach
     }
   });
   it("town runs get trains and tighter spacing as they go; ruins runs never get trains", () => {

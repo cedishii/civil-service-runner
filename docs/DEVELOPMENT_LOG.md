@@ -2,6 +2,12 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-30 (night): density, barricades, rolling world, tricks (v0.7.0)
+
+- Causes found: templates had 15–30 m of empty run-in/run-out, two coin-only chunks could follow each other, moving-obstacle chunks kept long empty run-ins, corner run-ups were empty; questions repeated because each run took the same top due/weak items in a fixed order and nothing remembered earlier runs.
+- Fixed density with trimming, safe seams and filled run-ups; the fairness bot then found real traps (a wall-run that trapped one side, a jump-into-slide gauntlet, seam squeezes) which led to the reachability check and spacing rules.
+- Barricades, curved world, steeper camera, lane tracks, gantries, ruins arches and flags, tricks, board stance, taller characters, scaled-up buildings, mode picker, safe areas, pause in the countdown, upgrade prices, question rotation, gate answer panel.
+
 ## 2026-11-30 (later): trains, intensity, countdown, game UI (v0.6.0)
 
 - Music: rebuilt both scores for intensity; measured offline. A first mastering pass hit −6.5 dB RMS with the limiter pinned and flat levels, so it was rejected; the final mix is −12.5 → −9 dB (Ruins) and −14.4 → −11.2 dB (town) with peaks ≤ 0.76.

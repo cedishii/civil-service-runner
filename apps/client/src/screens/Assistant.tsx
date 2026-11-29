@@ -108,7 +108,7 @@ export function Assistant({ reviewerId, nav }: { reviewerId: string; nav: Nav })
           )}
         </div>
       ))}
-      <form className="row" style={{ position: "sticky", bottom: 80 }} onSubmit={(e) => { e.preventDefault(); void ask(); }}>
+      <form className="row" style={{ position: "sticky", bottom: "calc(96px + var(--safe-bottom))" }} onSubmit={(e) => { e.preventDefault(); void ask(); }}>
         <input className="field grow" placeholder="Explain…, why is…, give an example of…" value={input} onChange={(e) => setInput(e.target.value)} />
         <button className="btn primary" disabled={busy || !input.trim()}>{busy ? "…" : "Ask"}</button>
       </form>

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { GameMode, Junction, RunSimulation, SimEvent } from "../sim/simulation";
 import type { Entity } from "../sim/track";
-import { laneX } from "../sim/constants";
+import { JUMP_SEC, SLIDE_SEC, laneX } from "../sim/constants";
+import { CURVE, curveObject } from "./curve";
 import { Rng } from "../sim/rng";
 import { KIT, bake, place, type AssetLibrary, type CharacterRig } from "./assets";
 import { buildCloud, buildIsland } from "./scenery";
@@ -12,13 +13,18 @@ import { buildTrain } from "./trains";
 import { Birds, animateLive, animateShared } from "./living";
 import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type Palette, type TileKind } from "./sections";
 import { Drifters, Particles, SpeedLines } from "./vfx";
-import { makeLabel, type Cosmetics, type Quality } from "./game-view";
+import { makeLetterLabel, type Cosmetics, type Quality } from "./game-view";
 import { buildBoard } from "./character";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const SLOTS = 5;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
-const CHAR_SCALE = 2.6;
+const CHAR_SCALE = 2.75;
+// chase camera framing (after the reference: high, steep, the track fills the screen)
+const CAM_H = 6.4;
+const CAM_BACK = 6.4;
+const CAM_LOOK_Y = 0.6;
+const CAM_AHEAD = 8.5;
 
 /** Shop sky themes override the area palettes in the town. */
 function skyOverride(c: Cosmetics, mode: GameMode): Palette | null {
@@ -101,6 +107,16 @@ export class WorldView {
   private camHint = 0;
   /** Pre-run intro (0..1): the camera sweeps from the runner's face round to the chase view. */
   introT = 1;
+  // tricks: purely visual flourishes layered on top of the simulated movement
+  private jumpTrick: "none" | "flip" | "spin" | "roll" = "none";
+  private jumpStart = 0;
+  private slideTrick: "none" | "barrel" | "roll" = "none";
+  private slideStart = 0;
+  private spinStart = -10;
+  private nextSpin = 8;
+  private kickflipStart = -10;
+  private frameNo = 0;
+  private bones: Record<string, THREE.Object3D> = {};
   private landingUntil = 0;
 
   constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string, mode: GameMode = "city") {
@@ -267,6 +283,14 @@ export class WorldView {
         this.dust.emit(new THREE.Vector3(this.sim.x, 0.1, this.sim.z), new THREE.Color(0.92, 0.85, 0.7), 8, { speed: 2, up: 0.4, size: 0.6, life: 0.4, gravity: 1 });
         this.play("jump", 0.06, true);
         { const a = this.rig.actions["jump"]; if (a) a.timeScale = 1.6; }
+        this.jumpStart = this.time;
+        if (this.sim.boardActive) {
+          this.jumpTrick = "none";
+          this.kickflipStart = this.time; // the board flips under the rider
+        } else {
+          const r = Math.random();
+          this.jumpTrick = r < 0.48 ? "none" : r < 0.72 ? "flip" : r < 0.88 ? "spin" : "roll";
+        }
         break;
       case "land":
         this.landKick = 1;
@@ -274,6 +298,8 @@ export class WorldView {
         this.landingUntil = this.time + 0.16;
         break;
       case "slide":
+        this.slideStart = this.time;
+        { const r = Math.random(); this.slideTrick = this.sim.boardActive ? "none" : r < 0.5 ? "none" : r < 0.82 ? "barrel" : "roll"; }
         this.dust.emit(new THREE.Vector3(this.sim.x, 0.1, this.sim.z + 0.4), new THREE.Color(0.9, 0.82, 0.66), 14, { speed: 3, up: 0.5, size: 0.7, life: 0.45, gravity: 1 });
         break;
       case "turn":
@@ -338,6 +364,10 @@ export class WorldView {
       }
     }
     this.applyPalette(this.override ?? paletteAt(this.mode, pz));
+    // rolling world: the road crests and bends away; slow drifts give rises, dips and curves
+    if ((this.frameNo++ & 15) === 0) curveObject(this.scene);
+    const lateral = this.mode === "temple" ? 0.00035 : 0.0009;
+    CURVE.value.set(0.0011 + 0.0006 * Math.sin(this.time * 0.045) + 0.0003 * Math.sin(this.time * 0.11), lateral * Math.sin(this.time * 0.033) + lateral * 0.4 * Math.sin(this.time * 0.09));
     animateShared(this.time);
     for (const slot of this.slots) for (const o of slot.live) animateLive(o, this.time);
     for (const o of this.liveEntities) animateLive(o, this.time);
@@ -379,8 +409,9 @@ export class WorldView {
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.camDip = Math.max(0, this.camDip - dt * 4);
     const dip = Math.sin(this.camDip * Math.PI) * 0.35;
-    const camY = 4.3 + sim.y * 0.3 - dip; // follow jumps only partly so their height reads on screen
-    this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - 7.6);
+    // a high chase camera looking down the track (~25°): the road fills the screen and reads in depth
+    const camY = CAM_H + sim.y * 0.3 - dip; // follow jumps only partly so their height reads on screen
+    this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - CAM_BACK);
     // approaching a corner, the camera leans toward the side passage so the turn reads early
     let hint = 0;
     if (this.mode === "temple") {
@@ -391,16 +422,16 @@ export class WorldView {
       }
     }
     this.camHint = THREE.MathUtils.damp(this.camHint, hint, 4, dt);
-    this.camera.lookAt(this.camX * 0.45 + this.camHint, 1.3 + sim.y * 0.45 - dip * 0.5, pz + 10);
+    this.camera.lookAt(this.camX * 0.45 + this.camHint, CAM_LOOK_Y + sim.y * 0.45 - dip * 0.5, pz + CAM_AHEAD);
     if (this.introT < 1) {
       // start in front of the runner looking at them, then swing round behind on an arc
       const k = THREE.MathUtils.smootherstep(this.introT, 0, 1);
       const ang = (1 - k) * Math.PI * 0.95;
-      const r = THREE.MathUtils.lerp(5.2, 7.6, k);
+      const r = THREE.MathUtils.lerp(5.2, CAM_BACK, k);
       // stay within the path's width and arc up and over, so scenery beside the path never blocks the shot
-      const from = new THREE.Vector3(sim.x + Math.sin(ang) * 2.2, THREE.MathUtils.lerp(2.3, 4.3, k) + Math.sin(ang) * 3.2, pz - Math.cos(ang) * r);
+      const from = new THREE.Vector3(sim.x + Math.sin(ang) * 2.2, THREE.MathUtils.lerp(2.3, CAM_H, k) + Math.sin(ang) * 2.4, pz - Math.cos(ang) * r);
       this.camera.position.copy(from);
-      const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(sim.x, 1.5, pz), new THREE.Vector3(this.camX * 0.45, 1.3, pz + 10), k);
+      const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(sim.x, 1.5, pz), new THREE.Vector3(this.camX * 0.45, CAM_LOOK_Y, pz + CAM_AHEAD), k);
       this.camera.lookAt(look);
     }
     const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.45 + (sim.boardActive ? 3 : 0);
@@ -419,15 +450,19 @@ export class WorldView {
     if (this.introT < 1) this.play(this.introT > 0.82 ? "crouch" : "idle", 0.25); // ready… set…
     else if (sim.state === "crashed" || sim.state === "over") this.play("die", 0.08, true);
     else if (sim.state !== "running") this.play("idle", 0.25);
-    else if (sim.sliding) this.play("sit", 0.07); // legs forward: a feet-first slide pose
+    else if (sim.sliding) this.play(this.slideTrick === "none" ? "sit" : "crouch", 0.07); // feet-first slide, or tucked for a roll
     else if (sim.jumping) {
-      if (falling && sim.y < 2.0) this.play("fall", 0.16);
+      const p = (this.time - this.jumpStart) / JUMP_SEC;
+      if (this.jumpTrick !== "none" && p > 0.12 && p < 0.72) this.play("crouch", 0.08); // tuck for the trick
+      else if (falling && sim.y < 2.0) this.play("fall", 0.16);
     } else if (this.time < this.landingUntil) this.play("crouch", 0.05); // landing squat
-    else if (sim.boardActive) this.play("idle", 0.15);
+    else if (sim.boardActive) this.play("idle", 0.2); // riding stance is layered on below
     else this.play("sprint", 0.12);
     const sprint = this.rig.actions["sprint"];
     if (sprint) sprint.timeScale = sim.state === "running" ? 0.8 + sim.speed / 22 : 1;
     this.rig.mixer.update(sim.state === "running" || sim.state === "crashed" ? dt : dt * 0.6);
+    this.rig.pose();
+    this.rideBones(dt);
 
     // landing squash and dust
     if (this.wasJumping && !sim.jumping && sim.state === "running") {
@@ -452,13 +487,85 @@ export class WorldView {
     root.position.set(sim.x, sim.y + ride - this.slideBlend * 0.18, sim.z);
     root.rotation.set(-this.slideBlend * 0.55 + airTilt, -this.lean * 0.9, this.lean);
     root.scale.set(CHAR_SCALE * (1 + sq * 0.6 - stretch * 0.4), CHAR_SCALE * (1 - sq + stretch), CHAR_SCALE * (1 + sq * 0.6 - stretch * 0.4));
+    this.applyTricks(root, sim);
     if (sim.sliding && Math.random() < 0.6) this.dust.emit(new THREE.Vector3(sim.x + (Math.random() - 0.5) * 0.6, 0.08, sim.z - 0.2), new THREE.Color(0.88, 0.8, 0.64), 1, { speed: 1.2, up: 0.3, size: 0.5, life: 0.35, gravity: 0.5 });
     if (this.board) {
       this.board.visible = sim.boardActive && (sim.boardT > 3 || Math.floor(this.time * 8) % 2 === 0);
-      this.board.position.set(sim.x, sim.y + 0.12, sim.z);
-      this.board.rotation.set(0, 0, this.lean * 1.4);
+      // the board carves with the rider: yaw into the sway, tilt into lane changes, flip on jumps
+      const carve = Math.sin(this.time * 2.3) * 0.12;
+      const kf = THREE.MathUtils.clamp((this.time - this.kickflipStart) / 0.55, 0, 1);
+      const flip = kf < 1 ? THREE.MathUtils.smootherstep(kf, 0, 1) * Math.PI * 2 : 0;
+      this.board.position.set(sim.x, sim.y + 0.12 + (kf < 1 ? Math.sin(kf * Math.PI) * 0.35 : 0), sim.z);
+      this.board.rotation.set(0, carve - this.lean * 0.8, this.lean * 1.4 + carve * 0.6 + flip);
     }
   }
+
+  /** Visual tricks on jumps, slides and runs. Never changes the simulated position or timing. */
+  private applyTricks(root: THREE.Object3D, sim: RunSimulation) {
+    const turn = Math.PI * 2;
+    if (sim.jumping && this.jumpTrick !== "none") {
+      const p = (this.time - this.jumpStart) / JUMP_SEC;
+      const a = THREE.MathUtils.smootherstep(THREE.MathUtils.clamp((p - 0.08) / 0.7, 0, 1), 0, 1) * turn;
+      const H = 0.95; // rotate about the hips, not the feet
+      if (this.jumpTrick === "flip") {
+        root.rotation.x += a;
+        root.position.y += H - H * Math.cos(a);
+        root.position.z -= H * Math.sin(a);
+      } else if (this.jumpTrick === "spin") root.rotation.y += a;
+      else {
+        root.rotation.z += a;
+        root.position.x += H * Math.sin(a);
+        root.position.y += H - H * Math.cos(a);
+      }
+    } else if (sim.sliding && this.slideTrick !== "none") {
+      const p = (this.time - this.slideStart) / SLIDE_SEC;
+      const a = THREE.MathUtils.smootherstep(THREE.MathUtils.clamp((p - 0.05) / 0.8, 0, 1), 0, 1) * turn;
+      const H = 0.5; // low and tucked
+      root.rotation.x += this.slideBlend * 0.55; // undo the lean-back: rolls are tucked, not lying down
+      if (this.slideTrick === "barrel") {
+        root.rotation.z += a;
+        root.position.x += H * Math.sin(a);
+        root.position.y += H - H * Math.cos(a);
+      } else {
+        root.rotation.x += a;
+        root.position.y += H - H * Math.cos(a);
+        root.position.z -= H * Math.sin(a);
+      }
+    } else if (!sim.jumping && !sim.sliding && sim.state === "running" && this.introT >= 1) {
+      // now and then a stylish 360 while running (or a little hop-spin on the board)
+      if (this.time > this.nextSpin) {
+        this.spinStart = this.time;
+        this.nextSpin = this.time + 7 + Math.random() * 7;
+      }
+      const sp = (this.time - this.spinStart) / 0.5;
+      if (sp >= 0 && sp < 1) root.rotation.y += THREE.MathUtils.smootherstep(sp, 0, 1) * turn;
+    }
+    if (sim.boardActive && !sim.sliding) {
+      // riding stance: side-on, knees bent, swaying and carving into the turns
+      const carve = Math.sin(this.time * 2.3);
+      root.rotation.y += 1.15;
+      root.rotation.z += carve * 0.07 - this.lean * 0.5;
+      root.rotation.x += 0.08;
+      root.position.y -= 0.06;
+    }
+  }
+
+  /** Arms out for balance and legs set apart while riding the board (after the clip has posed them). */
+  private rideBones(dt: number) {
+    if (!this.bones["arm-left"]) this.rig.root.traverse((o) => { if (["arm-left", "arm-right", "leg-left", "leg-right", "torso"].includes(o.name)) this.bones[o.name] = o; });
+    const on = this.sim.boardActive && !this.sim.sliding && !this.sim.jumping;
+    this.rideBlend = THREE.MathUtils.damp(this.rideBlend, on ? 1 : 0, 8, dt);
+    const k = this.rideBlend;
+    if (k < 0.01) return;
+    const sway = Math.sin(this.time * 2.3);
+    const b = this.bones;
+    if (b["arm-left"]) b["arm-left"].rotation.z += k * (0.95 + sway * 0.15);
+    if (b["arm-right"]) b["arm-right"].rotation.z -= k * (0.95 - sway * 0.15);
+    if (b["leg-left"]) b["leg-left"].rotation.z += k * 0.28;
+    if (b["leg-right"]) b["leg-right"].rotation.z -= k * 0.28;
+    if (b["torso"]) b["torso"].rotation.x += k * (0.18 + sway * 0.04);
+  }
+  private rideBlend = 0;
 
   private prevY = 0;
   private falling = false;
@@ -482,6 +589,7 @@ export class WorldView {
         obj = this.makeEntity(e);
         this.meshes.set(e.id, obj);
         this.world.add(obj);
+        curveObject(obj);
       }
       obj.position.z = e.z;
       this.parentFor(obj, e.z);
@@ -567,6 +675,7 @@ export class WorldView {
     this.chaserDist = THREE.MathUtils.damp(this.chaserDist, target, 2.5, dt);
     this.pursuers.forEach((p, i) => {
       p.mixer.update(dt * (0.8 + sim.speed / 22));
+      p.pose();
       p.root.position.set(sim.x + (i ? 1.0 : -1.0), 0, sim.z - this.chaserDist - i * 0.9);
       p.root.visible = this.chaserDist < 13;
     });
@@ -583,7 +692,7 @@ export class WorldView {
       return g;
     }
     if (e.kind === "low" || e.kind === "high" || e.kind === "wall" || e.kind === "cart") {
-      const g = buildObstacle(lib, sectionAtZ(this.mode, e.z).id, e.kind, e.id);
+      const g = buildObstacle(lib, sectionAtZ(this.mode, e.z).id, e.kind, e.id, e.len);
       g.position.set(laneX(e.lane), 0, e.z);
       const live = g.userData.liveChild as THREE.Object3D | undefined;
       if (live) {
@@ -630,7 +739,7 @@ export class WorldView {
           if (!choice) return;
           const lx = laneX(lane);
           g.add(place(lib, "p:sign", lx, 0, 0, Math.PI, [5.2, 5.8, 3]));
-          const label = makeLabel(`${String.fromCharCode(65 + lane)}  ${choice.text}`);
+          const label = makeLetterLabel(String.fromCharCode(65 + lane));
           label.userData.ownTexture = true;
           const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.22), label);
           panel.position.set(lx, 2.6, -0.32);

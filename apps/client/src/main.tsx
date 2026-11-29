@@ -16,6 +16,8 @@ createRoot(document.getElementById("root")!).render(
 
 // offline cache for the web build (the Android app already serves files locally)
 const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+// the Android app draws edge to edge: reserve room for the status bar and gesture/nav bar
+if (native) document.documentElement.classList.add("native");
 if ("serviceWorker" in navigator && !native && import.meta.env.PROD) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js"));
 }

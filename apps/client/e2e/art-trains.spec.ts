@@ -29,7 +29,7 @@ test("trains", async ({ page }) => {
   await page.getByRole("button", { name: "Start run" }).click();
   await page.locator("canvas").waitFor({ timeout: 60_000 });
   await page.evaluate(() => setInterval(() => { const s = (window as any).__sim; if (s) s.shield = true; }, 40));
-  await page.waitForFunction(() => (window as any).__sim?.state === "running", null, { timeout: 30_000 }).catch(() => {});
+  await page.locator(".intro").waitFor({ state: "detached", timeout: 60_000 }).catch(() => {});
   for (let k = 0; k < 3; k++) {
     await page.evaluate((k) => {
       const s = (window as any).__sim;

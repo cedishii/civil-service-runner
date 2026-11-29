@@ -10,6 +10,37 @@ export interface CharacterRig {
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction>;
+  /** Re-applies the taller proportions after each animation update (the clips animate bone scale). */
+  pose: () => void;
+}
+
+const LEG_STRETCH = 1.25;
+/**
+ * Taller, more natural proportions for the chunky kit characters: longer legs (the rest of the body
+ * rides up to match), so they read less squat next to the scenery. Call after every mixer update.
+ */
+export function proportionsFor(model: THREE.Object3D): () => void {
+  let legs: THREE.Object3D[] = [];
+  let root: THREE.Object3D | undefined;
+  model.traverse((o) => {
+    if (o.name === "leg-left" || o.name === "leg-right") legs.push(o);
+    if (o.name === "root" && (o as THREE.Bone).isBone) root = o;
+  });
+  const hip = legs[0]?.position.y ?? 0.18;
+  // only adjust values the animation has just written (otherwise the stretch would compound)
+  const legSet = new Map<THREE.Object3D, number>();
+  let rootSet = NaN;
+  return () => {
+    for (const l of legs) {
+      if (legSet.get(l) === l.scale.y) continue;
+      l.scale.y *= LEG_STRETCH;
+      legSet.set(l, l.scale.y);
+    }
+    if (root && root.position.y !== rootSet) {
+      root.position.y += hip * (LEG_STRETCH - 1);
+      rootSet = root.position.y;
+    }
+  };
 }
 
 /**
@@ -92,7 +123,7 @@ export class AssetLibrary {
     const mixer = new THREE.AnimationMixer(root);
     const actions: Record<string, THREE.AnimationAction> = {};
     for (const clip of src.clips) actions[clip.name] = mixer.clipAction(clip);
-    return { root, mixer, actions };
+    return { root, mixer, actions, pose: proportionsFor(root) };
   }
 }
 

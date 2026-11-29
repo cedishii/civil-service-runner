@@ -106,6 +106,8 @@ export interface GameQuestion {
   /** Seconds of (slow-motion) time to answer. null = untimed, run pauses. */
   timeAllowanceSec: number | null;
   gateEligible: boolean;
+  /** Share of the coin reward for a correct answer (repeats of recently answered questions pay less). */
+  rewardScale?: number;
   check(answer: AnswerInput, responseMs: number): AnswerFeedback;
 }
 

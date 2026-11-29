@@ -146,6 +146,10 @@ export interface SessionInput {
   random?: () => number;
   /** Restrict to these topics ("focus" sessions). */
   topicIds?: string[];
+  /** Questions to skip if possible (e.g. shown in the last few runs). */
+  avoid?: ReadonlySet<string>;
+  /** Game runs: randomise order within each priority group and favour fresh material. */
+  game?: boolean;
 }
 
 export interface SessionPlan {
@@ -163,7 +167,10 @@ export interface SessionPlan {
 export function buildSession(input: SessionInput): SessionPlan {
   const { scheduler, now, size } = input;
   const random = input.random ?? Math.random;
-  const pool = input.topicIds ? input.questions.filter((q) => input.topicIds!.includes(q.topicId)) : input.questions;
+  const topicPool = input.topicIds ? input.questions.filter((q) => input.topicIds!.includes(q.topicId)) : input.questions;
+  // skip recently shown questions while enough others remain
+  const unseenRecently = input.avoid ? topicPool.filter((q) => !input.avoid!.has(q.id)) : topicPool;
+  const pool = unseenRecently.length >= Math.min(size, topicPool.length) ? unseenRecently : topicPool;
   if (!pool.length) return { items: [], due: 0, weak: 0, fresh: 0, aheadOfSchedule: false };
 
   const seen = new Set(input.events.map((e) => e.questionId));
@@ -191,7 +198,14 @@ export function buildSession(input: SessionInput): SessionPlan {
   // new material in outline order (topic order of first appearance), shuffled within a topic
   const fresh = pool.filter((q) => !seen.has(q.id));
   const topicOrder = [...new Set(pool.map((q) => q.topicId))];
-  const freshList = shuffle(fresh, random).sort((a, b) => topicOrder.indexOf(a.topicId) - topicOrder.indexOf(b.topicId));
+  const freshList = input.game ? shuffle(fresh, random) : shuffle(fresh, random).sort((a, b) => topicOrder.indexOf(a.topicId) - topicOrder.indexOf(b.topicId));
+  if (input.game) {
+    // games draw due and weak items in a random order (still only due/weak ones), never the same top few
+    const d = shuffle(dueList, random);
+    dueList.splice(0, dueList.length, ...d);
+    const w = shuffle(weakList, random);
+    weakList.splice(0, weakList.length, ...w);
+  }
 
   const picked: Question[] = [];
   const has = new Set<string>();
@@ -220,8 +234,8 @@ export function buildSession(input: SessionInput): SessionPlan {
     }
   }
   const quota = (share: number) => Math.round(size * share);
-  for (const q of dueList) if (counts.due < quota(0.6)) take(q, "due");
-  for (const q of weakList) if (counts.weak < quota(0.25)) take(q, "weak");
+  for (const q of dueList) if (counts.due < quota(input.game ? 0.35 : 0.6)) take(q, "due");
+  for (const q of weakList) if (counts.weak < quota(input.game ? 0.15 : 0.25)) take(q, "weak");
   // round-robin new items across topics so new material is interleaved
   for (const q of interleaveByTopic(freshList)) if (picked.length < size && counts.fresh < Math.max(quota(0.15), size - picked.length)) take(q, "fresh");
   // fill any remaining slots: more due, weak, new, then lowest retrievability
@@ -282,10 +296,15 @@ export class SessionProvider implements QuestionProvider {
     items: Question[],
     private onAnswer: (q: Question, correct: boolean, input: AnswerInput, responseMs: number, shown: Choice[], encounter: QuestionRequest["encounter"]) => void,
     private random: () => number = Math.random,
-    private fallbackPool: Question[] = [],
+    fallbackPool: Question[] = [],
+    /** Share of the coin reward for a question (repeats of recent correct answers pay less). */
+    private rewardFor: (q: Question) => number = () => 1,
   ) {
     this.queue = [...items];
+    // the fallback is drawn in a random order too, so an exhausted session never replays a fixed list
+    this.fallbackPool = shuffle(fallbackPool, random);
   }
+  private fallbackPool: Question[];
 
   next(req: QuestionRequest): GameQuestion | null {
     const due = this.retry.findIndex((r) => r.at <= this.served);
@@ -301,6 +320,7 @@ export class SessionProvider implements QuestionProvider {
         },
       });
       if (!gq) continue;
+      gq.rewardScale = this.rewardFor(q);
       if (due >= 0 && i === 0) this.retry.splice(due, 1);
       else this.queue.splice(this.queue.indexOf(q), 1);
       this.served++;
@@ -312,6 +332,7 @@ export class SessionProvider implements QuestionProvider {
       if (this.used.has(q.id)) continue;
       const gq = toGameQuestion(q, { gate: req.gateOnly, random: this.random, onChecked: (c, inp, ms, shown) => this.onAnswer(q, c, inp, ms, shown, req.encounter) });
       if (gq) {
+        gq.rewardScale = this.rewardFor(q);
         this.used.add(q.id);
         this.served++;
         return gq;

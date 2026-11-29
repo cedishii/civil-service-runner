@@ -318,3 +318,46 @@ label.lbl { display: block; font-size: 0.85em; color: var(--muted); margin: 12px
 .tabbar button.play { background: linear-gradient(180deg, #ffd56a, #e8901f); box-shadow: inset 0 2px 0 #fff8, 0 3px 0 #8a4a00; }
 .tabbar button.play.active { background: linear-gradient(180deg, #ffd56a, #e8901f); box-shadow: inset 0 2px 0 #fff8, 0 5px 0 #8a4a00, 0 10px 16px #0007; }
 .tabbar button.play .label { color: #4a2200; text-shadow: none; }
+
+/* gate answers: listed in the question panel, the lane signs only carry the letter */
+.gate-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.gate-choice { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid #e6dcc4; border-radius: 12px; padding: 6px 10px; text-align: left; }
+.gate-letter { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #7c6cf2; color: #fff; display: grid; place-items: center; font: 700 1.05em var(--font-display); box-shadow: 0 2px 0 #4b3bd1; }
+.gate-text { font-weight: 700; color: #14182b; font-size: 0.95em; line-height: 1.25; }
+.gate-text p { margin: 0; }
+
+/* ---------- safe areas: never put controls under the status bar, notch or gesture/nav bar ---------- */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+/* some Android WebViews report 0 insets while drawing edge to edge: keep sensible minimums in the app */
+html.native { --safe-top: max(env(safe-area-inset-top, 0px), 34px); --safe-bottom: max(env(safe-area-inset-bottom, 0px), 20px); }
+.screen { padding-top: calc(16px + var(--safe-top)); padding-bottom: calc(110px + var(--safe-bottom)); }
+.screen.home { padding-top: 0; }
+.topbar { padding-top: calc(8px + var(--safe-top)); }
+.hud { padding-top: calc(12px + var(--safe-top)); }
+.tabbar { padding-bottom: calc(8px + var(--safe-bottom)); }
+.lobby { height: calc(100dvh - 86px - var(--safe-bottom)); }
+.overlay { padding-top: calc(16px + var(--safe-top)); padding-bottom: calc(16px + var(--safe-bottom)); }
+.run-controls { bottom: calc(20px + var(--safe-bottom)) !important; }
+/* the End/Back button at the top of study screens: a comfortable, clearly tappable target */
+.screen > .row.spread:first-child .btn.ghost.small { min-height: 42px; padding: 8px 14px; }
+
+/* ---------- mode picker (opens from START) ---------- */
+.mode-sheet { position: fixed; inset: 0; z-index: 40; background: #0c0a18b0; display: flex; align-items: flex-end; justify-content: center; animation: sheet-fade 0.18s ease; }
+@keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }
+.mode-sheet-inner { width: min(460px, 100%); background: linear-gradient(180deg, #2f2550, #1d1738); border: 3px solid #120e22; border-bottom: 0; border-radius: 22px 22px 0 0; padding: 14px 14px calc(18px + var(--safe-bottom)); box-shadow: 0 -10px 30px #0008; animation: sheet-up 0.28s cubic-bezier(.2,1.2,.4,1); }
+@keyframes sheet-up { from { transform: translateY(60%); } to { transform: translateY(0); } }
+.mode-sheet-head { display: flex; justify-content: space-between; align-items: center; color: #fff; font: 700 1.35em var(--font-display); text-shadow: 0 2px 0 #000a; margin-bottom: 10px; }
+.mode-close { width: 40px; height: 40px; border-radius: 12px; border: 2px solid #120e22; background: #3b2f66; color: #fff; font-size: 1.1em; box-shadow: 0 3px 0 #0007; }
+.mode-pick { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 12px; margin-bottom: 12px; border-radius: 18px; border: 3px solid #120e22; color: #fff; box-shadow: inset 0 3px 0 #ffffff33, 0 5px 0 #0008; transition: transform 0.1s ease; }
+.mode-pick:active { transform: translateY(3px); }
+.mode-pick.city { background: linear-gradient(135deg, #ffb37a 0%, #e5675a 45%, #4d6fb8 100%); }
+.mode-pick.temple { background: linear-gradient(135deg, #f2d19a 0%, #5f9a52 45%, #2f5a4a 100%); }
+.mode-pick-emblem { flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: #fff3; border: 3px solid #fff; box-shadow: 0 3px 0 #0006; }
+.mode-pick-body { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.mode-pick-title { font: 700 1.3em var(--font-display); -webkit-text-stroke: 1px #241a33; text-shadow: 0 2px 0 #241a33; }
+.mode-pick-area { font: 700 0.72em var(--font-display); opacity: 0.95; text-shadow: 0 1px 0 #0008; letter-spacing: 0.02em; }
+.mode-pick-blurb { font-size: 0.78em; line-height: 1.25; opacity: 0.95; text-shadow: 0 1px 0 #0009; }
+.mode-pick-go { flex: none; padding: 8px 12px; border-radius: 12px; background: linear-gradient(180deg, #fff1a8, #f2a72e); border: 2px solid #5a2a00; color: #4a2200; font: 700 0.95em var(--font-display); box-shadow: 0 3px 0 #5a2a00; }
+.mode-pick-tag { position: absolute; top: -9px; right: 14px; background: #7c6cf2; border: 2px solid #fff; border-radius: 999px; padding: 1px 8px; font: 700 0.65em var(--font-display); }
+.mode-sheet-foot { text-align: center; color: #fff; font-weight: 700; text-shadow: 0 2px 0 #000a; }
+.mode-sheet-foot b { color: #ffd23f; font-family: var(--font-display); }

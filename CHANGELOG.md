@@ -2,6 +2,28 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-30
+
+### Added
+- **Rolling world:** the track crests, dips and bends away into the distance (a vertex bend applied to every material; purely visual), with a higher, steeper chase camera, like the classic runners.
+- **Track lanes and overhead structures (town):** every lane has a gravel bed, sleepers and steel rails; steel gantries every 20 m carry swaying cables of coloured lantern lights.
+- **Ruins details:** carved archways with hanging vines and torches over the causeway, prayer flags across bridges and cliff paths.
+- **Tricks:** jumps are sometimes front flips, 360 spins or side flips; slides are sometimes barrel rolls or forward rolls; an occasional 360 while running; kickflips on the board. Visual only, so hitboxes and timing never change.
+- **Skateboard riding:** a side-on stance with arms out and legs apart, swaying and carving into turns; the board yaws, tilts and flips.
+- **Mode picker:** START opens a sheet to choose Sky Town Dash or Ruins Run.
+- Pause works during the countdown (it waits); Resume continues it; End run works any time.
+- Gate answers are listed in full in the question panel; the lane signs show big A/B/C letters.
+
+### Changed
+- **Denser, harder runs:** dead space at the start and end of every pattern is trimmed; coin-only and cart patterns got obstacles; corner run-ups in Ruins Run have jump/slide rows. Measured: the town's worst empty stretch fell from ~5.6 s to 2.3 s (mean 0.8 s), Ruins from ~5.2 s to 2.7 s.
+- **Barricades:** lane-wide, substantial barriers per area (striped boards, hazard boards, palisades, lashed logs, carved stone, bamboo); long barricades run along a lane (new barricade sequences: corridor, chicane, gauntlet, wall run, stagger). The jump barricade is 1.0 m tall.
+- **Fairness, enforced by tests:** reachability check (from any lane there is a path through), safe seams between chunks (14 m between lane blockers, 16 m between jump/slide obstacles), no slide within 18 m after a required jump; the autopilot survives 2.5 km on 25 seeds.
+- **Questions:** game runs shuffle due/weak items and draw fresh ones from the whole pool, skip questions shown in the last 3 runs, and a question answered correctly in the last 24 h pays 20% of the coins (no farming).
+- **Upgrades** cost 450 / 1,000 / 2,000 / 3,800 / 6,500 coins (13,750 to max).
+- Taller characters (longer legs, slightly larger) and buildings scaled up to match (3.9 m floors, taller back row, bigger trees and stalls).
+- Safe areas: screens, the run HUD, tab bar and controls keep clear of the status bar and gesture/nav bar (with minimums in the Android app).
+- Performance: barricades and trains are built once per look and merged into a few meshes.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

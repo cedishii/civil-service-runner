@@ -301,6 +301,7 @@ export class GameView {
       case "wall": {
         const m = new THREE.Mesh(this.geo.wall, this.mat.wall);
         m.position.set(x, 1.5, e.z);
+        if (e.len) m.scale.z = e.len / 1.6; // long barricades
         return m;
       }
       case "low": {
@@ -347,7 +348,7 @@ export class GameView {
           const enc = this.sim.encounters.find((en) => en.id === e.encounterId);
           enc?.choicesByLane.forEach((choice, lane) => {
             if (!choice) return;
-            const label = makeLabel(`${String.fromCharCode(65 + lane)}  ${choice.text}`);
+            const label = makeLetterLabel(String.fromCharCode(65 + lane));
             const panel = new THREE.Mesh(this.geo.panel, label);
             panel.position.set(laneX(lane), 2.0, 0);
             panel.rotation.y = Math.PI; // face the camera (camera looks toward +z)
@@ -375,6 +376,32 @@ export class GameView {
 }
 
 /** Text panel for gate answers. Large, high-contrast, wraps to 3 lines. */
+/** A big single letter for an answer sign (the full answers are listed in the question panel). */
+export function makeLetterLabel(letter: string): THREE.MeshBasicMaterial {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 296;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#FBF7EF";
+  roundRect(ctx, 6, 6, 500, 284, 36);
+  ctx.fill();
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = "#7C6CF2";
+  ctx.stroke();
+  ctx.fillStyle = "#7C6CF2";
+  ctx.beginPath();
+  ctx.arc(256, 148, 118, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "800 190px Fredoka, Inter, system-ui, sans-serif";
+  ctx.fillText(letter, 256, 160);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false });
+}
+
 export function makeLabel(text: string): THREE.MeshBasicMaterial {
   const canvas = document.createElement("canvas");
   canvas.width = 512;

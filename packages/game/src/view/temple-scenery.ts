@@ -330,6 +330,51 @@ function ropeBridge(ctx: Ctx) {
   }
 }
 
+/** A carved archway spanning the path, with vines hanging from the lintel: frames the run like a gate. */
+function archway(ctx: Ctx, z: number, height = 7) {
+  if (!free(ctx, 1, z, 26) || !free(ctx, -1, z, 26)) return;
+  for (const side of [-1, 1]) {
+    ctx.parts.push(stoneBox(ctx.theme, 1.1, height, 1.1, side * 5.4, height / 2, z));
+    ctx.parts.push(stoneBox(ctx.theme, 1.5, 0.5, 1.5, side * 5.4, 0.25, z));
+  }
+  ctx.parts.push(stoneBox(ctx.theme, 12.4, 1.1, 1.4, 0, height + 0.5, z));
+  ctx.parts.push(stoneBox(ctx.theme, 8.6, 0.5, 1.0, 0, height - 0.25, z));
+  if (ctx.q !== "low") for (const x of [-3.6, -1.2, 1.5, 3.8]) if (ctx.rng.next() < 0.7) T(ctx, "hanging_moss", x, height - 1.6 - ctx.rng.next() * 0.8, z, 0, [8, 4 + ctx.rng.next() * 3, 8]);
+  torch(ctx, 4.7, height * 0.55, z - 0.6, 1.1);
+  torch(ctx, -4.7, height * 0.55, z - 0.6, 1.1);
+}
+
+const FLAG_COLORS = ["#c9473a", "#e8b04a", "#3f8f7a", "#e6dcc4", "#5a6fb0"];
+let flagMat: THREE.MeshStandardMaterial | null = null;
+/** Strings of faded cloth prayer flags across the path, swaying. */
+function prayerFlags(ctx: Ctx, z: number, y = 7.5) {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color();
+  const half = 6;
+  for (let i = 0; i < 16; i++) {
+    const t0 = i / 16;
+    const t1 = (i + 0.75) / 16;
+    const sag = (t: number) => y - Math.sin(t * Math.PI) * 1.2;
+    const x0 = -half + t0 * half * 2;
+    const x1 = -half + t1 * half * 2;
+    pos.push(x0, sag(t0), 0, x1, sag(t1), 0, x1, sag(t1) - 0.7, 0, x0, sag(t0), 0, x1, sag(t1) - 0.7, 0, x0, sag(t0) - 0.7, 0);
+    c.set(FLAG_COLORS[i % FLAG_COLORS.length]!);
+    for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  flagMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geo, flagMat));
+  g.position.z = z;
+  g.userData.anim = "sway";
+  g.userData.phase = z * 0.7;
+  ctx.live.push(g);
+}
+
 // ---------- areas ----------
 
 function jungle(ctx: Ctx, variant: number) {
@@ -370,10 +415,13 @@ function jungle(ctx: Ctx, variant: number) {
       const side = (Math.round(z) + variant) % 2 ? 1 : -1;
       if (!free(ctx, side, z)) continue;
       const broken = rng.next() < 0.5;
-      T(ctx, broken ? "statue_columnDamaged" : "statue_column", side * (CURB + 0.4), 0, z, rng.next() * 6, [2.6, broken ? 2.6 : 3.2, 2.6]);
-      if (!broken) torch(ctx, side * (CURB + 0.4), 3.3, z, 1.1);
+      T(ctx, broken ? "statue_columnDamaged" : "statue_column", side * (CURB + 0.6), 0, z, rng.next() * 6, [3.4, broken ? 3.6 : 4.6, 3.4]);
+      if (!broken) torch(ctx, side * (CURB + 0.6), 4.7, z, 1.2);
     }
   }
+  // carved archways over the causeway
+  if (!bridge && variant % 2 === 0) archway(ctx, 20 + (variant % 4) * 3);
+  else if (bridge) prayerFlags(ctx, 20, 6.5);
   // a half-sunken statue head watching from the jungle
   if (variant % 3 === 1 && q !== "low") {
     const side = variant % 2 ? 1 : -1;
@@ -463,6 +511,8 @@ function falls(ctx: Ctx, variant: number) {
     const railLen = ctx.open === -cliffSide ? 34 - ctx.startZ : TILE - ctx.startZ;
     ctx.parts.push(box(ropeMaterial(), 0.07, 0.07, railLen, -cliffSide * (CURB + 0.05), 1.15, ctx.startZ + railLen / 2));
   }
+  if (variant % 2 === 1) prayerFlags(ctx, 14, 7.2);
+  else if (!bridge) archway(ctx, 26, 6.6);
   // across the gorge: rock spires rising from the river, then distant cliffs with waterfalls
   const far = -cliffSide;
   for (let z = 6; z < TILE; z += 13) {

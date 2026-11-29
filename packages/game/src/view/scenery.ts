@@ -149,7 +149,7 @@ export function buildTile(lib: AssetLibrary, variant: number, quality: "low" | "
   // lanterns, alternating sides
   for (let z = 5; z < TILE; z += 10) {
     const side = (Math.round(z / 10) + variant) % 2 === 0 ? 1 : -1;
-    parts.push(place(lib, "lantern", side * (ROAD_HALF - 0.4), 0, z, 0, 2.2));
+    parts.push(place(lib, "lantern", side * (ROAD_HALF - 0.4), 0, z, 0, 2.7));
   }
   if (!bridge) {
     // grass plazas on both sides, with townhouses facing the road
@@ -163,15 +163,18 @@ export function buildTile(lib: AssetLibrary, variant: number, quality: "low" | "
         const cols = rng.int(1, 3);
         const floors = rng.int(1, 3);
         const h = townhouse(lib, rng, cols, floors, side > 0 ? "-x" : "+x");
-        const x0 = side > 0 ? 6.2 : -6.2 - KIT;
+        // buildings at a scale that stands up to the characters (3.9 m floors)
+        const HS = 1.3;
+        const x0 = side > 0 ? 6.2 : -6.2 - KIT * HS;
+        h.scale.setScalar(HS);
         h.position.set(x0, 0, z);
         parts.push(h);
         // something between houses: tree, stall, fountain or hedge
-        const gapZ = z + cols * KIT + 1.6;
+        const gapZ = z + cols * KIT * HS + 1.6;
         const pick = rng.next();
-        if (pick < 0.35) parts.push(place(lib, rng.pick(["tree", "tree-high", "tree-crooked", "tree-high-round"]), side * 7.6, 0, gapZ, rng.next() * 6, KIT * 0.9));
-        else if (pick < 0.6) parts.push(place(lib, rng.pick(["stall-red", "stall-green", "stall"]), side * 6.8, 0, gapZ, side > 0 ? Math.PI : 0, KIT * 0.85));
-        else if (pick < 0.75 && quality !== "low") parts.push(place(lib, "fountain-round-detail", side * 7.8, 0, gapZ, 0, KIT * 0.9));
+        if (pick < 0.35) parts.push(place(lib, rng.pick(["tree", "tree-high", "tree-crooked", "tree-high-round"]), side * 7.6, 0, gapZ, rng.next() * 6, KIT * 1.3));
+        else if (pick < 0.6) parts.push(place(lib, rng.pick(["stall-red", "stall-green", "stall"]), side * 7.0, 0, gapZ, side > 0 ? Math.PI : 0, KIT * 1.1));
+        else if (pick < 0.75 && quality !== "low") parts.push(place(lib, "fountain-round-detail", side * 8.0, 0, gapZ, 0, KIT * 1.15));
         else parts.push(place(lib, rng.pick(["hedge", "hedge-large"]), side * 6.4, 0, gapZ, FACE["+z"], KIT));
         if (quality !== "low" && rng.next() < 0.6) parts.push(place(lib, rng.pick(["p:flowers", "p:flowers-tall", "p:grass", "p:plant", "p:mushrooms"]), side * (5.4 + rng.next()), 0, gapZ + 1.2, rng.next() * 6, KIT * 0.9));
         z = gapZ + 2.4;
@@ -182,11 +185,12 @@ export function buildTile(lib: AssetLibrary, variant: number, quality: "low" | "
         while (rz < TILE - 6) {
           const cols = rng.int(2, 3);
           const h = townhouse(lib, rng, cols, rng.int(3, 4), side > 0 ? "-x" : "+x");
-          h.position.set(side > 0 ? 10.6 : -10.6 - KIT, 0, rz);
+          h.scale.setScalar(1.4);
+          h.position.set(side > 0 ? 10.8 : -10.8 - KIT * 1.4, 0, rz);
           parts.push(h);
-          rz += cols * KIT + 0.4 + rng.next() * 2.5;
+          rz += cols * KIT * 1.4 + 0.4 + rng.next() * 2.5;
         }
-        for (let k = 0; k < 2; k++) parts.push(place(lib, rng.pick(["tree-high", "tree-high-round", "p:tree-pine"]), side * (17 + rng.next() * 4), 0, 4 + rng.next() * 32, rng.next() * 6, KIT * (1.1 + rng.next() * 0.5)));
+        for (let k = 0; k < 2; k++) parts.push(place(lib, rng.pick(["tree-high", "tree-high-round", "p:tree-pine"]), side * (17.5 + rng.next() * 4), 0, 4 + rng.next() * 32, rng.next() * 6, KIT * (1.5 + rng.next() * 0.5)));
       }
       // kerbside life: barrels, crates, benches and flower pots by the doors
       for (let kz = 2 + rng.next() * 4; kz < TILE - 2; kz += 6 + rng.next() * 5) {

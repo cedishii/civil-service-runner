@@ -551,9 +551,9 @@ export class RunSimulation {
     this.emit({ type: "quill", amount });
   }
 
-  private applyOutcome(correct: boolean, kind: EncounterKind) {
+  private applyOutcome(correct: boolean, kind: EncounterKind, rewardScale = 1) {
     if (correct) {
-      this.addQuills(kind === "door" ? 25 : 10);
+      this.addQuills(Math.round((kind === "door" ? 25 : 10) * rewardScale));
       this.multiplier = Math.min(5, this.multiplier + 1);
     } else if (this.shield) {
       this.shield = false;
@@ -631,7 +631,7 @@ export class RunSimulation {
     const feedback = q.check(input, responseMs);
     enc.feedback = feedback;
     this.record(q, enc.kind, input, feedback.correct, responseMs);
-    this.applyOutcome(feedback.correct, enc.kind);
+    this.applyOutcome(feedback.correct, enc.kind, q.rewardScale ?? 1);
     this.emit({ type: "gateResolved", encounter: enc, correct: feedback.correct, feedback });
   }
 
@@ -641,13 +641,22 @@ export class RunSimulation {
         // corners sit on a 40 m boundary with a clear run-up and run-out
         let pad = (JUNCTION_ALIGN - (this.track.cursor % JUNCTION_ALIGN)) % JUNCTION_ALIGN;
         if (pad < 24) pad += JUNCTION_ALIGN;
+        // keep the run-up busy with jumps and slides (no lane blockers, so the turn stays readable);
+        // only the last 22 m before the corner are clear
+        const runUp = this.track.cursor;
+        for (let dz = 8, i = 0; dz < pad - 22; dz += 17, i++) {
+          const z = runUp + dz;
+          const kind = (i + Math.floor(z / 7)) % 2 ? "high" : "low";
+          const skip = this.rng.int(-1, 2); // sometimes one lane is left open
+          for (let lane = 0; lane < 3; lane++) if (lane !== skip) this.entities.push({ id: this.track.newId(), kind, lane, z });
+        }
         this.track.calm(pad);
         const z = this.track.cursor;
         const dir = this.rng.next() < 0.5 ? "left" : "right";
         const j: Junction = { id: this.track.newId(), z, dir, turned: false, resolved: false };
         this.junctions.push(j);
         this.entities.push({ id: j.id, kind: "junction", lane: 1, z, encounterId: j.id });
-        this.track.calm(24);
+        this.track.calm(16);
         this.nextJunctionZ = this.track.cursor + this.rng.int(40, 100);
         if (this.spacing && this.nextEncounterZ < this.track.cursor + 40) this.nextEncounterZ = this.track.cursor + 40;
         continue;
