@@ -20,20 +20,23 @@ export class AssetLibrary {
   private models = new Map<string, THREE.Object3D>();
   private characters = new Map<string, { scene: THREE.Object3D; clips: THREE.AnimationClip[] }>();
 
-  static async load(baseUrl: string, characterIds: string[], onProgress?: (done: number, total: number) => void): Promise<AssetLibrary> {
+  /** Model files and the name prefix their models get ("p:tree", "c:tower-base", ...). */
+  static readonly KITS = { env: "", props: "p:", temple: "t:", castle: "c:", harbor: "h:", lobby: "f:" } as const;
+
+  /** Loads only what a screen needs: city runs skip the jungle kit, the lobby skips the castle, and so on. */
+  static async load(baseUrl: string, characterIds: string[], onProgress?: (done: number, total: number) => void, kits: (keyof typeof AssetLibrary.KITS)[] = ["env", "props", "temple"]): Promise<AssetLibrary> {
     const lib = new AssetLibrary();
     const loader = new GLTFLoader();
-    const files: [string, (g: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => void][] = [
-      ["env.glb", (g) => lib.addKit(g.scene, "")],
-      ["props.glb", (g) => lib.addKit(g.scene, "p:")],
-      ["temple.glb", (g) => lib.addKit(g.scene, "t:")],
-      ...characterIds.map((id) => [`characters/${id}.glb`, (g: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => lib.characters.set(id, { scene: g.scene, clips: g.animations })] as [string, (g: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => void]),
+    type G = { scene: THREE.Group; animations: THREE.AnimationClip[] };
+    const files: [string, (g: G) => void][] = [
+      ...kits.map((k) => [`${k}.glb`, (g: G) => lib.addKit(g.scene, AssetLibrary.KITS[k])] as [string, (g: G) => void]),
+      ...characterIds.map((id) => [`characters/${id}.glb`, (g: G) => lib.characters.set(id, { scene: g.scene, clips: g.animations })] as [string, (g: G) => void]),
     ];
     let done = 0;
     await Promise.all(
       files.map(async ([file, add]) => {
         const g = await loader.loadAsync(`${baseUrl.replace(/\/$/, "")}/${file}`);
-        add(g as unknown as { scene: THREE.Group; animations: THREE.AnimationClip[] });
+        add(g as unknown as G);
         onProgress?.(++done, files.length);
       }),
     );

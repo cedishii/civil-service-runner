@@ -55,6 +55,13 @@ export const TEMPLATES: ChunkTemplate[] = [
   { name: "triple-mix", tier: 2, length: 32, rows: [{ dz: 16, items: [{ lane: 0, kind: "high" }, { lane: 1, kind: "low" }, { lane: 2, kind: "wall" }] }] },
   { name: "funnel", tier: 3, length: 40, rows: [{ dz: 10, items: [{ lane: 0, kind: "wall" }, { lane: 2, kind: "wall" }] }, { dz: 22, items: [{ lane: 1, kind: "low" }] }, { dz: 32, items: [{ lane: 0, kind: "high" }, { lane: 1, kind: "high" }, { lane: 2, kind: "high" }] }] },
   { name: "double-cart", tier: 3, length: 44, rows: [{ dz: 36, items: [{ lane: 0, kind: "cart", vz: -7 }, { lane: 2, kind: "cart", vz: -7 }] }, ...quills(1, 12, 8)] },
+  // designed patterns (coin arcs teach the jump, combos are spaced so a jump at top speed never lands in a slide)
+  { name: "coin-arc", tier: 1, length: 32, rows: [{ dz: 16, items: [{ lane: 1, kind: "low" }] }, ...[1.0, 1.7, 2.1, 2.1, 1.7, 1.0].map((y, i) => ({ dz: 11 + i * 2, items: [{ lane: 1, kind: "quill" as const, y }] }))] },
+  { name: "slalom", tier: 2, length: 50, rows: [{ dz: 8, items: [{ lane: 0, kind: "wall" }] }, { dz: 21, items: [{ lane: 2, kind: "wall" }] }, { dz: 34, items: [{ lane: 0, kind: "wall" }] }, ...quills(2, 6, 2), ...quills(1, 13, 2), ...quills(0, 19, 2), ...quills(1, 26, 2), ...quills(2, 32, 2)] },
+  { name: "split-choice", tier: 2, length: 34, rows: [{ dz: 18, items: [{ lane: 0, kind: "high" }, { lane: 1, kind: "wall" }, { lane: 2, kind: "low" }] }, ...[1.0, 1.7, 2.1, 1.7, 1.0].map((y, i) => ({ dz: 14 + i * 2, items: [{ lane: 2, kind: "quill" as const, y }] }))] },
+  { name: "jump-then-slide", tier: 2, length: 54, rows: [{ dz: 6, items: [0, 1, 2].map((lane) => ({ lane, kind: "low" as const })) }, { dz: 38, items: [0, 1, 2].map((lane) => ({ lane, kind: "high" as const })) }, ...quills(1, 14, 6)] },
+  { name: "narrow-pass", tier: 3, length: 58, rows: [{ dz: 8, items: [{ lane: 0, kind: "wall" }, { lane: 2, kind: "wall" }] }, { dz: 14, items: [{ lane: 0, kind: "wall" }, { lane: 2, kind: "wall" }, { lane: 1, kind: "low" }] }, { dz: 20, items: [{ lane: 0, kind: "wall" }, { lane: 2, kind: "wall" }] }, { dz: 40, items: [{ lane: 0, kind: "wall" }, { lane: 1, kind: "high" }, { lane: 2, kind: "wall" }] }, ...quills(1, 24, 5)] },
+  { name: "rhythm", tier: 3, length: 80, rows: [{ dz: 6, items: [0, 1, 2].map((lane) => ({ lane, kind: "low" as const })) }, { dz: 36, items: [0, 1, 2].map((lane) => ({ lane, kind: "high" as const })) }, { dz: 66, items: [0, 1, 2].map((lane) => ({ lane, kind: "low" as const })) }, ...quills(1, 46, 6)] },
   { name: "stairs", tier: 3, length: 36, rows: [{ dz: 10, items: [{ lane: 1, kind: "low" }, { lane: 2, kind: "wall" }] }, { dz: 20, items: [{ lane: 1, kind: "high" }, { lane: 0, kind: "wall" }] }, ...quills(1, 26, 4)] },
 ];
 

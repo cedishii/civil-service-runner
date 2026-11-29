@@ -2,6 +2,14 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-30: lobby, world areas, Ruins readability, building music (v0.5.0)
+
+- Inspected: the home screen had no scene; each mode cycled a few variants of one 40 m stretch; the Ruins path was level with the surrounding ground with corners every 200–320 m; obstacles were small kit pieces; music was fixed loops.
+- Built the area system (TD-030) with three areas per mode, gateways and palette blends; rewrote the Ruins scenery (causeway, halls, falls, corners); city docks and ramparts; per-area obstacles; living-world animation; new designed patterns; shorter corner spacing.
+- Built the rooftop lobby with an activity scheduler and a game HUD; reworked Home.
+- Built layered scores with warrior chants; measured them offline per level and per layer and rebalanced (upper layers were 10–16 dB too quiet); added a music-bus compressor.
+- Visual QA (area, corner, gateway and lobby frames) fixed: thin cliff pieces leaving gaps, pale statues (tinted per area), hidden waterfalls, the black halls ceiling, a flat mantlet obstacle, lobby framing.
+
 ## 2026-11-29 (late night): Ruins Run mode, audio, movement feel (v0.4.0)
 
 - Added the temple-style mode (TD-029): sim junctions, turning, falls, pursuers; Nature Kit scenery with procedural slab paths and rope bridges; corner rendering with a rotating bend group; mode picker on Play.

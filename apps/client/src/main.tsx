@@ -19,3 +19,6 @@ const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => bo
 if ("serviceWorker" in navigator && !native && import.meta.env.PROD) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js"));
 }
+
+// test hook: lets the audio QA render the built-in scores offline
+if (localStorage.getItem("e2e-hooks") === "1") void import("./lib/music").then((m) => ((window as unknown as { __music: typeof m }).__music = m));

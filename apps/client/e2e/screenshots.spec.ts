@@ -12,7 +12,8 @@ test("capture screenshots", async ({ page }) => {
   // demo state: some quills and a few days of answers
   await page.evaluate(async () => {
     const s = (window as any).__store;
-    await s.updateProfile({ quills: 2400, xp: 2600 });
+    await s.updateProfile({ quills: 2400, xp: 2600, bestDistance: 1340 });
+    await s.updateSettings({ quality: "medium" });
     const pool = s.activePool("bundled-cse");
     for (let i = 0; i < 160; i++) {
       const q = pool[(i * 37) % pool.length];
@@ -22,6 +23,8 @@ test("capture screenshots", async ({ page }) => {
   });
   await page.reload();
   await page.getByText("Daily goal").waitFor();
+  await page.locator(".lobby-canvas.ready").waitFor({ timeout: 120_000 });
+  await page.waitForTimeout(2500);
   await shot(page, "01-home");
 
   await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -37,7 +40,7 @@ test("capture screenshots", async ({ page }) => {
   await page.waitForTimeout(600);
   await shot(page, "03-run-board");
   let gate = false, card = false;
-  for (let i = 0; i < 260 && !(gate && card); i++) {
+  for (let i = 0; i < 140 && !(gate && card); i++) {
     if (!gate && (await page.locator(".banner").isVisible())) { await page.waitForTimeout(500); await shot(page, "04-run-answer-gate"); gate = true; }
     const c = page.locator(".qcard");
     if (await c.isVisible()) {

@@ -79,6 +79,12 @@ Notes on the as-built implementation:
 | F-81 | Sound effects for every action, speed-synced footsteps | Game | | Implemented | 7 | TD-029 |
 | F-82 | Audio settings (master/music/effects volume, mute music/effects), saved | Platform | | Implemented | 7 | TD-029 |
 | F-83 | Higher, weightier jump and a feet-first slide with landing/slide feedback | Game | | Tested | 7 | TD-029 |
+| F-84 | 3D lobby (rooftop hideout) with character idle activities, tap to wave, game HUD | Game | | Tested | 7 | TD-030 |
+| F-85 | World areas per mode with gateways and blended palettes (Market/Docks/Ramparts, Jungle/Halls/Falls) | Game | | Tested | 7 | TD-030 |
+| F-86 | Readable Ruins path: curbs, drops, framed corners, camera lean, shorter straights | Game | | Tested | 7 | TD-030 |
+| F-87 | Larger, detailed, per-area obstacles and new designed obstacle patterns | Game | | Tested | 7 | TD-030 |
+| F-88 | Living world: torches, waterfalls, rivers, mist, flags, skyships, birds | Game | | Implemented | 7 | TD-030 |
+| F-89 | Layered music that builds with the run (warrior chants in Ruins Run), stems support | Game | | Tested | 7 | TD-030 |
 
 ## Details of MVP features
 

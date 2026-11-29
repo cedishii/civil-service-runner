@@ -160,7 +160,7 @@ export class RunSimulation {
   readonly mode: GameMode;
   // temple mode
   junctions: Junction[] = [];
-  private nextJunctionZ = 240;
+  private nextJunctionZ = 110;
   /** 1 = pursuers right behind you, decays to 0. */
   chaser = 0;
   revived = false;
@@ -646,7 +646,7 @@ export class RunSimulation {
         this.junctions.push(j);
         this.entities.push({ id: j.id, kind: "junction", lane: 1, z, encounterId: j.id });
         this.track.calm(24);
-        this.nextJunctionZ = this.track.cursor + this.rng.int(200, 320);
+        this.nextJunctionZ = this.track.cursor + this.rng.int(40, 100);
         if (this.spacing && this.nextEncounterZ < this.track.cursor + 40) this.nextEncounterZ = this.track.cursor + 40;
         continue;
       }

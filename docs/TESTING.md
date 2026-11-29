@@ -21,7 +21,9 @@ npx playwright test      # end-to-end on the production build (vite preview)
 | Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
 | End-to-end (runner, import, temple mode, screens) | `npx playwright test` | **passed** |
 | Visual QA frames (both modes: jump apex, slide, corner, pursuers) | `ART_QA=1 npx playwright test art` | **reviewed** |
-| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (8.3 MB, includes 3D assets and audio) |
+| Visual QA: every world area, corner and gateway in both modes; lobby activities | `ART_QA=1 npx playwright test art-sections art-lobby` | **reviewed** |
+| Audio QA: offline render of each score across 5 intensity levels (loudness per level, peaks, WAV previews) | `ART_QA=1 npx playwright test audio-qa` | **Ruins −25→−17 dB, City −27.5→−20.6 dB, peaks ≤ 0.71** |
+| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (8.8 MB, includes 3D assets and audio) |
 | Phone performance gate (TD-004) | manual on a real phone | **not run yet** (needs the owner's device) |
 
 ## What is covered

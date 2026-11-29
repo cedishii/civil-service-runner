@@ -6,14 +6,14 @@ export const TILE = 40;
 const ROAD_HALF = 4.5; // road spans x -4.5..4.5 (three 3 m kit tiles)
 
 /** Wall panels sit on a cell's +x face; this rotation moves them to another face. */
-const FACE: Record<"+x" | "-x" | "+z" | "-z", number> = { "+x": 0, "-x": Math.PI, "-z": Math.PI / 2, "+z": -Math.PI / 2 };
+export const FACE: Record<"+x" | "-x" | "+z" | "-z", number> = { "+x": 0, "-x": Math.PI, "-z": Math.PI / 2, "+z": -Math.PI / 2 };
 
 /**
  * A narrow storybook townhouse: `cols` cells along the road, one cell deep, 1–3 floors.
  * Stone ground floor, timber upper floors, gable roof, chimney, optional balcony.
  * `front` is the face that looks at the road.
  */
-function townhouse(lib: AssetLibrary, rng: Rng, cols: number, floors: number, front: "+x" | "-x"): THREE.Group {
+export function townhouse(lib: AssetLibrary, rng: Rng, cols: number, floors: number, front: "+x" | "-x"): THREE.Group {
   const g = new THREE.Group();
   const back = front === "+x" ? "-x" : "+x";
   const doorAt = rng.int(0, cols - 1);
@@ -49,7 +49,7 @@ function townhouse(lib: AssetLibrary, rng: Rng, cols: number, floors: number, fr
 let cobble: THREE.MeshStandardMaterial | null = null;
 let roadGeo: THREE.PlaneGeometry | null = null;
 
-function roadGeometry(): THREE.PlaneGeometry {
+export function roadGeometry(): THREE.PlaneGeometry {
   if (!roadGeo) {
     roadGeo = new THREE.PlaneGeometry(ROAD_HALF * 2, TILE, 1, 1);
     roadGeo.rotateX(-Math.PI / 2);

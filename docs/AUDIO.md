@@ -13,6 +13,8 @@ How music and sound effects work in the game, and how to replace the built-in mu
 | New best distance | Short celebration cue | `victory-cue.mp3` |
 
 - **Until a file exists, the game plays its own built-in music** for that slot. The built-in music is generated in code (no samples, no licence issues). Drop in an MP3 with the exact name and it is used automatically on the next launch. No code changes are needed.
+- **The run music builds.** Each mode's built-in score has five intensity levels that follow the distance run: about 0–120 m calm, then 450 m, 1 km and 1.8 km steps up. Layers enter on bar lines with two-bar fades, and the music eases back while a question card is open. Ruins Run starts as a mysterious drone with a lone flute. Toms and a plucked ostinato come in next, then taiko, driving strings and bass, then a group of warriors chanting ("HA!", "OH… HEY!") with brass, and finally choir, taiko rolls and a horn on the melody. Sky Town Dash opens from a filtered pad into groove, hook, arpeggio lift and full energy, with verse/chorus changes every 8 bars and rotating melodies.
+- A gentle compressor on the music bus keeps the layered sections from clipping or jumping in volume.
 - Music crossfades over about 1.2 s when you change screen. It keeps playing (no restart) through revives and "Run again".
 - Cues duck the music, play once, then the music comes back up.
 - Loops are seamless: files are decoded once and looped sample-accurately (no gap at the loop point).
@@ -46,6 +48,20 @@ To replace a sound, overwrite the file with one of the same name (OGG, mono or s
 
 ## Making your own music with AI
 
+### Stems (optional, for music that builds)
+
+To make your own tracks build with the run like the built-in ones, export **stems**: the same loop split into layers, all exactly the same length and starting together.
+
+| File | Plays from |
+|---|---|
+| `relic-pursuit.mp3` | the start (calm base layer) |
+| `relic-pursuit-2.mp3` | level 1 (~120 m) |
+| `relic-pursuit-3.mp3` | level 2 (~450 m) |
+| `relic-pursuit-4.mp3` | level 3 (~1 km) |
+| `relic-pursuit-5.mp3` | level 4 (~1.8 km) |
+
+The same pattern works for `urban-rush`. Any stem you leave out is skipped; with only the main file, it simply loops.
+
 ### Export format
 
 - **MP3, 192–320 kbps, 44.1 kHz, stereo.** (OGG also works if you change the extension in `TRACK_FILES`.)
@@ -66,7 +82,7 @@ Free plans on AI music tools usually allow **personal, non-commercial use only**
 > Upbeat, high-energy electronic track for an endless runner set in a lively city. Punchy drums, funky bassline, bright synth leads, playful melodies. Energetic, catchy and fun, giving a sense of speed and movement. 125–130 BPM. Modern pop-electronic with hip-hop influences, no vocals. Seamless loop, consistent energy, no long intro or ending.
 
 **Track 02 – Relic Pursuit (temple mode)**
-> Intense, adventurous track for an endless runner escaping through ancient jungle ruins. Tribal drums and toms, driving percussion, deep bass pulses, mysterious flute and plucked ethnic strings, cinematic tension and a sense of being chased. 120–125 BPM, no vocals. Seamless loop, consistent energy, no long intro or ending.
+> Cinematic adventure soundtrack for an endless runner escaping through ancient jungle ruins, 100–110 BPM, D minor. It builds in layers: it starts atmospheric and mysterious (low drone, wind, a lone wooden flute), adds rhythmic hand percussion and a plucked ostinato, then deep taiko drums, driving low strings and bass, then a group of ancient warriors chanting together in rhythm (deep, powerful "HA!" on the downbeats and an "OH… HEY!" call), with brass on the chord changes, and finally a full choir, taiko rolls and a heroic horn melody. Chants are rhythmic and atmospheric, not shouting. No lead vocals with lyrics. Seamless loop; export the layers as separate stems if the tool allows.
 
 **Short defeat cue**
 > A short 2–3 second game-over sting for a cheerful mobile runner game. A descending melodic phrase on marimba or soft synth, a little sad but light and friendly, ending on a soft low note. No vocals, no loop, clean ending.

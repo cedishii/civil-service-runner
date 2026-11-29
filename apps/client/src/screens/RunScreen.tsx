@@ -40,12 +40,12 @@ interface Hud {
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
 
 export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a", mode = "city" }: Props) {
-  const [assets, setAssets] = useState<AssetLibrary | null | "failed">(() => cachedAssets(characterModel));
+  const [assets, setAssets] = useState<AssetLibrary | null | "failed">(() => cachedAssets(characterModel, mode));
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     if (assets) return;
     let cancelled = false;
-    loadAssets(characterModel, (d, t) => !cancelled && setProgress(d / t))
+    loadAssets(characterModel, mode, (d, t) => !cancelled && setProgress(d / t))
       .then((lib) => !cancelled && setAssets(lib))
       .catch(() => !cancelled && setAssets("failed"));
     return () => {
@@ -116,6 +116,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       }
     };
     let stepTimer = 0;
+    let musicLevel = -1;
     let stepIndex = 0;
     const off = sim.on((e) => {
       sfx(e as { type: string; correct?: boolean });
@@ -175,6 +176,16 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       statsRef.current.add(dt * 1000);
       sim.update(dt);
       view.render(dt);
+      // the soundtrack builds with the run: mysterious at first, full force after ~1.8 km;
+      // it eases back while a question is open so the player can think
+      const d = sim.z;
+      let lvl = d < 120 ? 0 : d < 450 ? 1 : d < 1000 ? 2 : d < 1800 ? 3 : 4;
+      if (sim.state === "question" || sim.state === "feedback") lvl = Math.min(lvl, 1);
+      if (sim.state === "crashed" || sim.state === "over") lvl = 0;
+      if (lvl !== musicLevel) {
+        musicLevel = lvl;
+        audio.setIntensity(lvl);
+      }
       // footsteps follow the running speed (stone in the city, grass in the ruins)
       if (sim.state === "running" && !sim.jumping && !sim.sliding && !sim.boardActive) {
         stepTimer -= dt;
@@ -349,17 +360,19 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
 const assetCache = new Map<string, AssetLibrary>();
 let pending: Promise<AssetLibrary> | null = null;
 
-function cachedAssets(model: string): AssetLibrary | null {
-  return assetCache.get(model) ?? null;
+function cachedAssets(model: string, mode: "city" | "temple"): AssetLibrary | null {
+  return assetCache.get(`${model}:${mode}`) ?? null;
 }
 
-async function loadAssets(model: string, onProgress: (done: number, total: number) => void): Promise<AssetLibrary> {
-  if (assetCache.has(model)) return assetCache.get(model)!;
-  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, [model, "raider"], onProgress);
+/** Each mode loads only its own kits: the town needs the castle and harbour, the ruins need the jungle. */
+async function loadAssets(model: string, mode: "city" | "temple", onProgress: (done: number, total: number) => void): Promise<AssetLibrary> {
+  const key = `${model}:${mode}`;
+  if (assetCache.has(key)) return assetCache.get(key)!;
+  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, mode === "temple" ? [model, "raider"] : [model], onProgress, mode === "temple" ? ["env", "props", "temple"] : ["env", "props", "castle", "harbor"]);
   const lib = await pending;
   pending = null;
-  assetCache.clear(); // keep one character in memory
-  assetCache.set(model, lib);
+  assetCache.clear(); // keep one world in memory
+  assetCache.set(key, lib);
   return lib;
 }
 

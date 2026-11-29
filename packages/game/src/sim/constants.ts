@@ -55,7 +55,7 @@ export const BOARD_SEC = 30;
 export const REVIVE_COST = 100;
 export const MAGNET_RANGE = 5;
 
-// Temple mode: corners every 200-320 m, aligned to the 40 m world stretches the view uses.
+// Temple mode: corners every 120-200 m (6-10 s at cruising speed), aligned to the 40 m world stretches the view uses.
 export const JUNCTION_ALIGN = 40;
 /** How far before a corner a swipe in its direction counts as the turn. */
 export const TURN_WINDOW = 24;

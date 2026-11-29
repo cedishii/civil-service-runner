@@ -2,6 +2,20 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-30
+
+### Added
+- **Lobby:** the home screen is now the runner's rooftop hideout above Sky Town at golden hour (sofa and bookcase of reviewers, study desk, pinned study board, string lights, your board on a crate, the town and floating islands behind). Your character is always doing something: looking around, waving, stretching, checking the study board, typing at the desk, sitting on the sofa, taking in the view, kicking, hopping, picking up a coin. Tap them and they wave. A game-style HUD shows best run, level, daily goal, streak, shop, practice, mistakes and the game mode; tap anywhere to play. Study cards are below.
+- **World areas that change as you run:** Sky Town Dash goes Market Quarter → Skyship Docks (jetties with moored skyships bobbing among the clouds) → Castle Ramparts (a road along a great wall, towers, siege engines in the courtyard below). Ruins Run goes Jungle Causeway → Temple Halls (torch-lit carved corridors) → Cliffside Falls (cliff walls, waterfalls, a river far below). Each area has its own sky, fog and light, blended across a monumental gateway.
+- **Living world:** flickering torches, flowing waterfalls and rivers, drifting mist, swaying flags and banners, bobbing skyships, flocks of birds.
+- **Music that builds:** five intensity levels per mode that follow the run. Ruins Run grows from a mysterious flute into taiko, strings, warrior group chants, brass and choir; Sky Town Dash grows from a filtered intro into a full groove with rotating melodies. Optional stem files for your own tracks (docs/AUDIO.md).
+- New hand-designed obstacle patterns: coin arcs, slalom, split choice, jump-then-slide, narrow pass, rhythm (jump, slide, jump).
+
+### Changed
+- **Ruins Run path readability:** a paved causeway with carved raised curbs over a misty drop, so the path is unmistakable. Corners come every 120–200 m instead of 200–320 m. Before a corner, the turn side opens up, a torch-lit arch frames the side passage, a carved temple wall closes the way ahead, and the camera leans toward the turn.
+- **Obstacles** are larger and more detailed and themed per area (market barricades and awnings, hoisted cargo, portcullises and siege engines, toppled columns, carved lintels, fire braziers, bamboo gates, statue heads). Hitboxes are unchanged.
+- Each mode loads only its own models.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

@@ -8,3 +8,4 @@ export { FrameStats } from "./view/frame-stats";
 export { buildCharacter, mountPreview, mountCharacterPreview, characterPortrait } from "./view/character";
 export { AssetLibrary } from "./view/assets";
 export { WorldView } from "./view/world-view";
+export { LobbyView } from "./view/lobby";

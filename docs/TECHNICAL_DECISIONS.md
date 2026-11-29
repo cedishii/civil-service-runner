@@ -37,6 +37,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-027 | Mastery counts a question's recall only while its latest answer is correct | Accepted |
 | TD-028 | Visual overhaul on Kenney CC0 kits (Fantasy Town, Platformer, Mini Characters) with a new WorldView; procedural view kept as a fallback | Accepted |
 | TD-029 | Game modes as a sim option (`city`, `temple`); WebAudio engine with file-or-generated music and Kenney CC0 sound effects | Accepted |
+| TD-030 | World areas per mode (view-only), lazily built tiles by area/kind, 3D lobby with an activity scheduler, layered intensity music | Accepted |
 
 ---
 
@@ -258,3 +259,14 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Audio:** One `AudioContext`, unlocked on the first gesture, with master, music and SFX buses (smoothed gain ramps). Music for each slot loads `public/audio/music/<name>.mp3` and loops it from a decoded buffer (gapless). If the file is missing, a look-ahead generative sequencer plays an original song for that slot (no licensing questions). Tracks crossfade; cues duck the music. Sound effects are Kenney CC0 (Interface, Impact, RPG and Digital Audio packs), as OGG.
 - **Trade-offs:** OGG isn't decoded by iOS Safari; Android and desktop browsers are fine. Convert to M4A/MP3 if iOS becomes a target. AI-generated music must be checked against the generator's licence before a public release (docs/AUDIO.md).
 - **Animation:** Mixamo needs an Adobe account. The Kenney clips (sprint, jump, fall, crouch, sit, idle, die) are blended with procedural layers (takeoff stretch, landing squash, slide lean, air tilt, camera dip) instead.
+
+## TD-030: World areas, lobby and layered music
+
+- **Date:** 2026-11-30 · **Status:** Accepted (owner asked for a lobby with personality, changing environments, a readable Ruins path, bigger obstacles and music that builds)
+- **Areas:** `view/sections.ts` defines three areas per mode (12 world stretches = 480 m each, repeating) with their own palettes. Tiles are built by (area, variant, kind) and cached; kinds are normal, gate (the first stretch of an area), approach-left/right (the stretch before a corner, its turn side cleared) and exit (after a corner, decoration starting past the corner square). One missing tile is built per frame ahead of time so new areas never stall the run. Sky, fog, lights and exposure blend across the gateway. Areas are view-only: the simulation, hitboxes and determinism are unchanged.
+- **Ruins readability:** carved curbs, the drop beside the path, cleared openings, torch-lit arches at side passages, a carved wall straight ahead, and a camera lean toward the turn within 45 m. Junction spacing is 120–200 m (sim).
+- **Obstacles:** `view/obstacles.ts` builds per-area looks within the existing bounds (jump < 0.9 m, slide gap > 1.1 m, blockers 2–3.3 m, about one lane wide).
+- **New assets:** Kenney Castle, Pirate and Furniture kits (CC0) and more Nature Kit pieces, merged into `castle.glb`, `harbor.glb` and `lobby.glb`. Each screen loads only the kits it uses.
+- **Lobby:** `view/lobby.ts` renders the rooftop hideout at up to ~40 fps and runs an activity scheduler (walk/face/animation/sit/effect steps) that never repeats the previous activity and always returns to idle; tapping the character triggers a wave.
+- **Music:** `lib/music.ts` scores with five layers each; the level follows run distance, steps one layer per bar with two-bar fades, and eases back during questions. A compressor on the music bus prevents clipping. Measured offline: Ruins Run rises from −25 to −17 dB RMS and City from −27.5 to −20.6 dB, with peaks of 0.71 or less at default volume. Drop-in stems (`<name>-2.mp3` .. `-5.mp3`) are supported.
+- **Trade-offs:** synthesised chants and choir are stylised rather than realistic; recorded or AI-generated stems will sound richer (docs/AUDIO.md has prompts). Mixamo-style mocap isn't used (needs an Adobe account); lobby activities use the kit's clips plus procedural motion.

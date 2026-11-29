@@ -125,6 +125,19 @@ Rule: quills only, no real money, no random boxes. Nothing in the shop changes q
 
 Both modes share the question encounters, coins, power-ups, boards and progression.
 
+## 8b. World areas (as built, TD-030)
+
+Every 480 m the world changes area, through a gateway:
+
+| Mode | Areas in order (then repeat) |
+|---|---|
+| Sky Town Dash | Market Quarter → Skyship Docks → Castle Ramparts |
+| Ruins Run | Jungle Causeway → Temple Halls → Cliffside Falls |
+
+Ruins Run corners: every 120–200 m. The run-up opens on the turn side, a torch-lit arch frames the side passage, a carved wall closes the way ahead, and the camera leans toward the turn from 45 m out.
+
+Obstacle patterns now include coin arcs (teach the jump), slalom, split choice, jump-then-slide, narrow pass and rhythm. Combos are spaced so a jump at top speed (24 m airborne) never lands inside a slide obstacle.
+
 ## 9. Game modes roadmap
 
 | Mode | MVP? | Notes |

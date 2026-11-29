@@ -48,6 +48,34 @@ const SETS = {
       "rock_largeA", "rock_largeC", "rock_smallA", "stone_tallA", "stone_tallC", "stone_largeA",
       "statue_column", "statue_columnDamaged", "statue_head", "statue_obelisk", "statue_block", "statue_ring",
       "log", "log_large", "stump_old", "bridge_wood", "bridge_woodNarrow", "path_stone", "campfire_stones", "pot_large", "platform_stone",
+      "cliff_waterfall_rock", "cliff_waterfallTop_rock", "cliff_rock", "cliff_half_rock", "cliff_steps_rock", "cliff_cave_rock", "cliff_blockCave_rock", "cliff_large_stone", "cliff_block_stone",
+      "hanging_moss", "rock_tallA", "rock_tallB", "rock_tallE", "stone_tallB", "stone_tallE", "stone_largeC", "stump_oldTall", "tree_palmDetailedShort", "tree_palmShort",
+      "plant_flatTall", "plant_bushLargeTriangle", "crops_bambooStageB", "mushroom_tanGroup", "canoe", "log_stack", "bridge_stone", "campfire_logs", "pot_small", "tent_detailedOpen", "ground_riverStraight", "lily_small",
+    ],
+  },
+  castle: {
+    kit: "castle-kit",
+    models: [
+      "wall", "wall-corner", "wall-doorway", "wall-half", "wall-pillar", "wall-narrow", "wall-narrow-gate", "wall-narrow-wood-fence", "gate", "metal-gate", "door",
+      "tower-base", "tower-top", "tower-square-base", "tower-square-mid", "tower-square-mid-windows", "tower-square-top-roof", "tower-square-top-roof-high", "tower-square-roof", "tower-square-arch",
+      "tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-roof", "tower-hexagon-top", "tower-slant-roof",
+      "flag", "flag-banner-long", "flag-banner-short", "flag-pennant", "flag-wide",
+      "siege-catapult", "siege-trebuchet", "siege-ballista", "siege-tower", "siege-ram", "bridge-straight", "bridge-straight-pillar", "stairs-stone", "rocks-large", "rocks-small", "tree-large", "tree-small", "tree-log",
+    ],
+  },
+  harbor: {
+    kit: "pirate-kit",
+    models: [
+      "boat-row-large", "boat-row-small", "ship-small", "ship-medium", "ship-large", "barrel", "crate", "crate-bottles", "chest", "cannon", "cannon-ball", "mast", "mast-ropes", "flag-high", "flag-pennant",
+      "structure-platform-dock", "structure-platform-dock-small", "structure-platform", "structure-platform-small", "structure", "structure-roof", "structure-fence", "structure-fence-sides", "platform-planks", "platform",
+      "tower-complete-large", "tower-complete-small", "tower-watch", "rocks-a", "rocks-b", "rocks-c", "palm-straight", "palm-bend", "bottle-large", "tool-paddle", "castle-wall", "castle-gate", "castle-window",
+    ],
+  },
+  lobby: {
+    kit: "furniture-kit",
+    models: [
+      "loungeSofa", "loungeChair", "loungeChairRelax", "loungeSofaOttoman", "bookcaseOpen", "bookcaseOpenLow", "books", "desk", "chairDesk", "laptop", "lampRoundFloor", "lampSquareTable", "radio", "speaker", "speakerSmall",
+      "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3", "rugRound", "rugRectangle", "tableCoffee", "sideTable", "cardboardBoxOpen", "cardboardBoxClosed", "pillow", "pillowBlue", "benchCushion", "coatRackStanding", "bear", "trashcan",
     ],
   },
   characters: { kit: "mini-characters", models: ["character-male-a", "character-female-a", "character-male-c", "character-female-c", "character-male-e", "character-female-e", "character-worker", "character-knight", "character-raider"], separate: true },
@@ -55,7 +83,7 @@ const SETS = {
 
 function importSources(downloadDir) {
   for (const [, set] of Object.entries(SETS)) {
-    const from = join(downloadDir, set.kit, "Models", set.kit === "nature-kit" ? "GLTF format" : "GLB format");
+    const from = join(downloadDir, set.kit, "Models", set.kit === "nature-kit" || set.kit === "furniture-kit" ? "GLTF format" : "GLB format");
     const to = join(SRC, set.kit);
     mkdirSync(to, { recursive: true });
     for (const m of set.models) copyFileSync(join(from, `${m}.glb`), join(to, `${m}.glb`));
@@ -116,7 +144,7 @@ async function main() {
       report.push([file, statSync(file).size]);
     }
   }
-  writeFileSync(join(OUT, "CREDITS.txt"), "3D models: Kenney (www.kenney.nl) Fantasy Town Kit and Platformer Kit, CC0 1.0 Universal.\n");
+  writeFileSync(join(OUT, "CREDITS.txt"), "3D models: Kenney (www.kenney.nl) Fantasy Town, Platformer, Nature, Castle, Pirate, Furniture and Mini Characters kits, CC0 1.0 Universal.\n");
   for (const [f, size] of report) console.log(`${(size / 1024).toFixed(0).padStart(6)} KB  ${f.slice(ROOT.length)}`);
 }
 

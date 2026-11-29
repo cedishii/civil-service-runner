@@ -4,8 +4,12 @@ import type { Entity } from "../sim/track";
 import { laneX } from "../sim/constants";
 import { Rng } from "../sim/rng";
 import { KIT, bake, place, type AssetLibrary, type CharacterRig } from "./assets";
-import { TILE, buildCloud, buildIsland, buildTile } from "./scenery";
-import { buildDeadEnd, buildTempleTile } from "./temple-scenery";
+import { buildCloud, buildIsland } from "./scenery";
+import { buildCorner, buildTempleTile } from "./temple-scenery";
+import { buildCityTile } from "./city-scenery";
+import { buildObstacle } from "./obstacles";
+import { Birds, animateLive, animateShared } from "./living";
+import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type Palette, type TileKind } from "./sections";
 import { Drifters, Particles, SpeedLines } from "./vfx";
 import { makeLabel, type Cosmetics, type Quality } from "./game-view";
 import { buildBoard } from "./character";
@@ -15,27 +19,13 @@ const SLOTS = 5;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
 const CHAR_SCALE = 2.6;
 
-interface Palette {
-  top: string;
-  horizon: string;
-  bottom: string;
-  sun: string;
-  sunDir: THREE.Vector3;
-  hemiSky: number;
-  hemiGround: number;
-  sunIntensity: number;
-}
-
-function templePalette(): Palette {
-  // humid late-afternoon jungle: teal sky, warm haze, green bounce light
-  return { top: "#3f7f8c", horizon: "#f2d19a", bottom: "#5c6b4a", sun: "#fff0c8", sunDir: new THREE.Vector3(-0.4, 0.3, 1).normalize(), hemiSky: 0xcfe8d0, hemiGround: 0x6b7a45, sunIntensity: 2.6 };
-}
-
-function paletteFor(c: Cosmetics): Palette {
-  if (c.sky === "#071a24") return { top: "#071a24", horizon: "#13506a", bottom: "#0a2a38", sun: "#7ff6ff", sunDir: new THREE.Vector3(0.3, 0.35, 1).normalize(), hemiSky: 0x6fd6ff, hemiGround: 0x1b3a4a, sunIntensity: 1.4 };
-  if (c.sky === "#F6C9A0") return { top: "#7fb3e6", horizon: "#ffd6b0", bottom: "#f4c9a8", sun: "#fff1d6", sunDir: new THREE.Vector3(-0.5, 0.25, 1).normalize(), hemiSky: 0xcfe3ff, hemiGround: 0xe8c3a0, sunIntensity: 2.6 };
-  // default: golden-hour storybook sky
-  return { top: "#4d6fb8", horizon: "#ffc98f", bottom: "#c98a7a", sun: "#fff0c8", sunDir: new THREE.Vector3(0.45, 0.32, 1).normalize(), hemiSky: 0xb8d0ff, hemiGround: 0xd9a77a, sunIntensity: 2.8 };
+/** Shop sky themes override the area palettes in the town. */
+function skyOverride(c: Cosmetics, mode: GameMode): Palette | null {
+  if (mode !== "city") return null;
+  const base = SECTIONS.city[0]!.palette;
+  if (c.sky === "#071a24") return { ...base, top: "#071a24", horizon: "#13506a", bottom: "#0a2a38", sun: "#7ff6ff", sunDir: new THREE.Vector3(0.3, 0.35, 1).normalize(), hemiSky: 0x6fd6ff, hemiGround: 0x1b3a4a, sunIntensity: 1.4 };
+  if (c.sky === "#F6C9A0") return { ...base, top: "#7fb3e6", horizon: "#ffd6b0", bottom: "#f4c9a8", sun: "#fff1d6", sunDir: new THREE.Vector3(-0.5, 0.25, 1).normalize(), hemiSky: 0xcfe3ff, hemiGround: 0xe8c3a0, sunIntensity: 2.6 };
+  return null;
 }
 
 function skyDome(p: Palette): THREE.Mesh {
@@ -64,8 +54,13 @@ export class WorldView {
   private camera: THREE.PerspectiveCamera;
   private sun: THREE.DirectionalLight;
   private sky: THREE.Mesh;
-  private variants: THREE.Group[] = [];
-  private slots: { group: THREE.Group; index: number }[] = [];
+  private tiles = new Map<string, THREE.Group>();
+  private slots: { group: THREE.Group; index: number; key: string; live: THREE.Object3D[] }[] = [];
+  private hemi: THREE.HemisphereLight;
+  private override: Palette | null;
+  private birds: Birds | null;
+  private liveEntities = new Set<THREE.Object3D>();
+  private corners = new Map<number, { group: THREE.Group; live: THREE.Object3D[] }>();
   private islands: { obj: THREE.Group; phase: number; baseY: number }[] = [];
   private clouds: { mesh: THREE.Mesh; speed: number }[] = [];
   private rig: CharacterRig;
@@ -95,7 +90,6 @@ export class WorldView {
   private world = new THREE.Group();
   private bend = new THREE.Group();
   private worldYaw = 0;
-  private deadEnds = new Map<number, THREE.Group>();
   private pursuers: CharacterRig[] = [];
   private chaserDist = 16;
   // animation state
@@ -103,6 +97,7 @@ export class WorldView {
   private landKick = 0;
   private slideBlend = 0;
   private camDip = 0;
+  private camHint = 0;
   private landingUntil = 0;
 
   constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string, mode: GameMode = "city") {
@@ -123,16 +118,18 @@ export class WorldView {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
     pmrem.dispose();
-    const pal = mode === "temple" ? templePalette() : paletteFor(cosmetics);
+    this.override = skyOverride(cosmetics, mode);
+    const pal = this.override ?? SECTIONS[mode][0]!.palette;
     this.scene.add(this.pivot);
     this.pivot.add(this.world);
     this.world.add(this.bend);
-    this.scene.fog = new THREE.Fog(new THREE.Color(pal.horizon), 55, 210);
+    this.scene.fog = new THREE.Fog(new THREE.Color(pal.horizon), pal.fogNear, pal.fogFar);
     this.sky = skyDome(pal);
     this.scene.add(this.sky);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 500);
 
-    this.scene.add(new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, 1.7));
+    this.hemi = new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, pal.hemiIntensity);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(new THREE.Color(pal.sun), pal.sunIntensity * 0.8);
     this.sun.castShadow = quality !== "low";
     const s = quality === "high" ? 2048 : 1024;
@@ -142,14 +139,14 @@ export class WorldView {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    // world stretches: a few prebuilt variants, reused by the slots
-    const variantCount = quality === "low" ? 3 : 6;
-    for (let v = 0; v < variantCount; v++) this.variants.push(mode === "temple" ? buildTempleTile(lib, v, quality) : buildTile(lib, v, quality));
+    // world stretches are built per area and kind on demand (and cached), see tileFor()
     for (let i = 0; i < SLOTS; i++) {
       const g = new THREE.Group();
       this.world.add(g);
-      this.slots.push({ group: g, index: -1 });
+      this.slots.push({ group: g, index: -1, key: "", live: [] });
     }
+    this.birds = quality === "low" ? null : new Birds(mode === "temple" ? 18 : 24, mode === "temple" ? 0x2a3a2a : 0x3a3a52);
+    if (this.birds) this.scene.add(this.birds.mesh);
 
     // distant floating islands and clouds
     const rng = new Rng("backdrop");
@@ -314,15 +311,35 @@ export class WorldView {
     const first = Math.floor((pz - 10) / TILE);
     for (let idx = first; idx < first + SLOTS; idx++) {
       const slot = this.slots[((idx % SLOTS) + SLOTS) % SLOTS]!;
-      if (slot.index === idx) continue;
+      const spec = this.tileSpec(idx);
+      const key = `${idx}|${spec.key}`;
+      if (slot.key === key) continue;
       slot.group.clear();
-      const n = this.variants.length;
-      const variant = this.variants[(((idx * 7 + 3) % n) + n) % n]!;
-      for (const m of variant.children) slot.group.add((m as THREE.Mesh).clone());
+      slot.live = [];
+      for (const m of this.tileFor(spec).children) {
+        const c = m.clone(true);
+        slot.group.add(c);
+        c.traverse((o) => o.userData.anim && slot.live.push(o));
+      }
       slot.group.position.z = idx * TILE;
       slot.index = idx;
+      slot.key = key;
     }
     for (const slot of this.slots) this.parentFor(slot.group, slot.index * TILE);
+    // build the next stretches ahead of time, one per frame, so new areas never stall the run
+    for (let idx = first + SLOTS; idx < first + SLOTS + 3; idx++) {
+      const spec = this.tileSpec(idx);
+      if (!this.tiles.has(spec.key)) {
+        this.tileFor(spec);
+        break;
+      }
+    }
+    this.applyPalette(this.override ?? paletteAt(this.mode, pz));
+    animateShared(this.time);
+    for (const slot of this.slots) for (const o of slot.live) animateLive(o, this.time);
+    for (const o of this.liveEntities) animateLive(o, this.time);
+    for (const c of this.corners.values()) for (const o of c.live) animateLive(o, this.time);
+    this.birds?.update(this.time, pz);
 
     // backdrop drifts and recycles ahead
     for (const isl of this.islands) {
@@ -361,7 +378,17 @@ export class WorldView {
     const dip = Math.sin(this.camDip * Math.PI) * 0.35;
     const camY = 4.3 + sim.y * 0.3 - dip; // follow jumps only partly so their height reads on screen
     this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - 7.6);
-    this.camera.lookAt(this.camX * 0.45, 1.3 + sim.y * 0.45 - dip * 0.5, pz + 10);
+    // approaching a corner, the camera leans toward the side passage so the turn reads early
+    let hint = 0;
+    if (this.mode === "temple") {
+      const j = this.nextJunction();
+      if (j && !j.turned) {
+        const d = j.z - pz;
+        if (d > 0 && d < 45) hint = (j.dir === "left" ? 1 : -1) * Math.sin((1 - d / 45) * Math.PI * 0.5) * 1.6;
+      }
+    }
+    this.camHint = THREE.MathUtils.damp(this.camHint, hint, 4, dt);
+    this.camera.lookAt(this.camX * 0.45 + this.camHint, 1.3 + sim.y * 0.45 - dip * 0.5, pz + 10);
     const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.45 + (sim.boardActive ? 3 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
@@ -456,6 +483,7 @@ export class WorldView {
     for (const [id, obj] of this.meshes) {
       if (!seen.has(id)) {
         obj.removeFromParent();
+        (obj.userData.dispose as (() => void) | undefined)?.();
         obj.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
           if (m && m.map && m.userData.ownTexture) {
@@ -495,11 +523,14 @@ export class WorldView {
     if (j) {
       this.bend.position.set(0, 0, j.z);
       this.bend.rotation.y = j.dir === "left" ? Math.PI / 2 : -Math.PI / 2;
-      if (!this.deadEnds.has(j.id)) {
-        const d = buildDeadEnd(this.lib, j.dir);
+      if (!this.corners.has(j.id)) {
+        const proto = this.cornerFor(j.dir, sectionAtZ("temple", j.z).id);
+        const d = proto.clone(true);
+        const live: THREE.Object3D[] = [];
+        d.traverse((o) => o.userData.anim && live.push(o));
         d.position.z = j.z;
         this.world.add(d);
-        this.deadEnds.set(j.id, d);
+        this.corners.set(j.id, { group: d, live });
       }
     }
     // a corner was just passed: swing the world from the turned view back to straight ahead
@@ -507,9 +538,9 @@ export class WorldView {
       if (k.resolved && k.turned && !this.passed.has(k.id)) {
         this.passed.add(k.id);
         this.worldYaw = k.dir === "left" ? Math.PI / 2 : -Math.PI / 2;
-        const d = this.deadEnds.get(k.id);
-        d?.removeFromParent();
-        this.deadEnds.delete(k.id);
+        const d = this.corners.get(k.id);
+        d?.group.removeFromParent();
+        this.corners.delete(k.id);
       }
     }
     this.worldYaw = THREE.MathUtils.damp(this.worldYaw, 0, 7, dt);
@@ -528,40 +559,21 @@ export class WorldView {
 
   private makeEntity(e: Entity): THREE.Object3D {
     const lib = this.lib;
-    if (this.mode === "temple") {
-      const t = this.makeTempleEntity(e);
-      if (t) return t;
+    if (e.kind === "junction") return new THREE.Group(); // drawn by the corner piece and the bent path
+    if (e.kind === "low" || e.kind === "high" || e.kind === "wall" || e.kind === "cart") {
+      const g = buildObstacle(lib, sectionAtZ(this.mode, e.z).id, e.kind, e.id);
+      g.position.set(laneX(e.lane), 0, e.z);
+      const live = g.userData.liveChild as THREE.Object3D | undefined;
+      if (live) {
+        this.liveEntities.add(live);
+        g.userData.dispose = () => this.liveEntities.delete(live);
+      }
+      return g;
     }
     const x = laneX(e.lane);
     const g = new THREE.Group();
     g.position.set(x, 0, e.z);
     switch (e.kind) {
-      case "low": {
-        // a row of barrels and crates across the lane: jump over
-        const v = e.id % 3;
-        const items = v === 0 ? ["p:barrel", "p:crate", "p:barrel"] : v === 1 ? ["p:crate", "p:crate-strong", "p:crate"] : ["p:barrel", "p:barrel", "p:crate"];
-        items.forEach((n, i) => g.add(place(lib, n, (i - 1) * 0.68, 0, (i % 2) * 0.1, i * 0.7, 1.55)));
-        break;
-      }
-      case "high": {
-        // a timber gate with a hanging market awning: slide under
-        g.add(place(lib, "pillar-wood", 1.05, 0, 0, 0, [1.4, 2.7, 1.4]));
-        g.add(place(lib, "pillar-wood", -1.05, 0, 0, 0, [1.4, 2.7, 1.4]));
-        const aw = place(lib, "overhang", 0, -1.25, 0.45, -Math.PI / 2, [2.4, 3.6, 2.4]);
-        g.add(aw);
-        g.add(place(lib, e.id % 2 ? "banner-red" : "banner-green", 0, 0.9, 0.2, Math.PI / 2, [1.6, 1.6, 2.6]));
-        break;
-      }
-      case "wall": {
-        // a market stall or a loaded cart blocks the lane: change lanes
-        const n = e.id % 3 === 0 ? "cart-high" : e.id % 3 === 1 ? "stall-red" : "stall-green";
-        g.add(place(lib, n, 0, 0, 0, n === "cart-high" ? 0 : Math.PI, n === "cart-high" ? 2.4 : [2.1, 2.4, 1.6]));
-        break;
-      }
-      case "cart": {
-        g.add(place(lib, "cart", 0, 0, 0, Math.PI, 2.9));
-        break;
-      }
       case "quill": {
         const coin = place(lib, "p:coin-gold", 0, 0, 0, 0, 1.5);
         coin.traverse((o) => {
@@ -627,31 +639,65 @@ export class WorldView {
     return g;
   }
 
-  /** Temple-themed versions of the obstacles; pickups and gates reuse the shared looks. */
-  private makeTempleEntity(e: Entity): THREE.Object3D | null {
-    const lib = this.lib;
-    const x = laneX(e.lane);
-    const g = new THREE.Group();
-    g.position.set(x, 0, e.z);
-    switch (e.kind) {
-      case "low":
-        g.add(place(lib, "t:log_large", 0, 0, 0, Math.PI / 2, [3.2, 3.6, 3.2]));
-        g.add(place(lib, "t:rock_smallA", 0.7, 0, 0.3, 1, 1.6));
-        return g;
-      case "high":
-        // a toppled column resting across two stumps: slide under
-        g.add(place(lib, "t:stump_old", 1.05, 0, 0, 0, [1.6, 2.2, 1.6]));
-        g.add(place(lib, "t:stump_old", -1.05, 0, 0, 2, [1.6, 2.2, 1.6]));
-        g.add(place(lib, "t:log_large", 0, 1.15, 0, Math.PI / 2, [3.4, 3.4, 3.4]));
-        return g;
-      case "wall":
-        g.add(place(lib, e.id % 2 ? "t:stone_tallA" : "t:statue_obelisk", 0, 0, 0, e.id, e.id % 2 ? 3.4 : [3.4, 2.4, 3.4]));
-        return g;
-      case "junction":
-        return new THREE.Group(); // drawn by the dead end and the bent path
-      default:
-        return null;
+  // ---------- world stretches ----------
+
+  private junctionAtZ(z: number): Junction | undefined {
+    return this.sim.junctions.find((j) => Math.abs(j.z - z) < 0.01);
+  }
+
+  /** Which area, look and kind of stretch goes at tile index idx. */
+  private tileSpec(idx: number): { section: string; variant: number; kind: TileKind; key: string } {
+    const section = sectionFor(this.mode, idx).id;
+    let kind: TileKind = "normal";
+    if (this.mode === "temple") {
+      const here = this.junctionAtZ(idx * TILE);
+      const ahead = this.junctionAtZ((idx + 1) * TILE);
+      if (here) kind = "exit";
+      else if (ahead) kind = ahead.dir === "left" ? "approach-left" : "approach-right";
     }
+    if (kind === "normal" && idx > 0 && idx % SECTION_TILES === 0) kind = "gate";
+    const n = this.quality === "low" ? 2 : 4;
+    const variant = (Math.imul(idx + 7, 0x9e3779b1) >>> 0) % n;
+    return { section, variant, kind, key: `${section}:${variant}:${kind}` };
+  }
+
+  private tileFor(spec: { section: string; variant: number; kind: TileKind; key: string }): THREE.Group {
+    let t = this.tiles.get(spec.key);
+    if (!t) {
+      t = this.mode === "temple" ? buildTempleTile(this.lib, spec.section, spec.variant, spec.kind, this.quality) : buildCityTile(this.lib, spec.section, spec.variant, spec.kind, this.quality);
+      this.tiles.set(spec.key, t);
+    }
+    return t;
+  }
+
+  private cornerProtos = new Map<string, THREE.Group>();
+  private cornerFor(dir: "left" | "right", section: string): THREE.Group {
+    const key = `${dir}:${section}`;
+    let c = this.cornerProtos.get(key);
+    if (!c) {
+      c = buildCorner(this.lib, dir, section);
+      this.cornerProtos.set(key, c);
+    }
+    return c;
+  }
+
+  private applyPalette(p: Palette) {
+    const u = (this.sky.material as THREE.ShaderMaterial).uniforms;
+    (u.top!.value as THREE.Color).set(p.top);
+    (u.horizon!.value as THREE.Color).set(p.horizon);
+    (u.bottom!.value as THREE.Color).set(p.bottom);
+    (u.sun!.value as THREE.Color).set(p.sun);
+    (u.sunDir!.value as THREE.Vector3).copy(p.sunDir);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(p.horizon);
+    fog.near = p.fogNear;
+    fog.far = p.fogFar;
+    this.hemi.color.set(p.hemiSky);
+    this.hemi.groundColor.set(p.hemiGround);
+    this.hemi.intensity = p.hemiIntensity;
+    this.sun.color.set(p.sun);
+    this.sun.intensity = p.sunIntensity * 0.8;
+    this.renderer.toneMappingExposure = p.exposure;
   }
 
   private adaptResolution(dt: number) {
