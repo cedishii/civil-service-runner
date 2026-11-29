@@ -60,7 +60,11 @@ export interface Question {
   explanation: string;
   solutionSteps?: string[];
   requiresExternalKnowledge?: boolean;
+  /** Free-form labels, e.g. "level:professional", "lang:fil". */
+  tags?: string[];
   origin: QuestionOrigin;
+  /** Human-readable origin, e.g. "Mock Reviewer PH (MIT)". */
+  originLabel?: string;
   sources: SourceRef[];
   validationStatus: ValidationStatus;
   validationNotes?: string[];

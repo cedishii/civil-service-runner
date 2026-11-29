@@ -19,7 +19,8 @@
       "@app/game": ["packages/game/src/index.ts"],
       "@app/questions": ["packages/questions/src/index.ts"],
       "@app/learning": ["packages/learning/src/index.ts"],
-      "@app/reviewer": ["packages/reviewer/src/index.ts"]
+      "@app/reviewer": ["packages/reviewer/src/index.ts"],
+      "@app/content": ["packages/content/src/index.ts"]
     }
   }
 }
