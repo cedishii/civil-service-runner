@@ -35,6 +35,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-025 | Free AI providers with the user's own key (Groq default, OpenRouter, Gemini, any OpenAI-compatible API) | Accepted |
 | TD-026 | Runner-style shop: characters, boards with abilities, power-up upgrades, consumables (quills only) | Accepted |
 | TD-027 | Mastery counts a question's recall only while its latest answer is correct | Accepted |
+| TD-028 | Visual overhaul on Kenney CC0 kits (Fantasy Town, Platformer, Mini Characters) with a new WorldView; procedural view kept as a fallback | Accepted |
 
 ---
 
@@ -241,3 +242,10 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Date:** 2026-11-29 · **Status:** Accepted · **Amends:** TD-011
 - **Context:** Screenshots showed 100% mastery next to 73% accuracy. FSRS rates recall near 100% right after any review, even a wrong one.
 - **Decision:** A question's predicted recall counts toward topic mastery only while its latest answer is correct; otherwise it counts 0.
+
+## TD-028: Visual overhaul on CC0 kits
+
+- **Date:** 2026-11-29 · **Status:** Accepted (owner asked for a professional visual overhaul using free tools)
+- **Context:** The game used primitive boxes. Tool check: Meshy and Tripo need the owner's account and give limited free exports with attribution; Hunyuan3D (10–29 GB VRAM) and TRELLIS.2 (~24 GB) can't run on this PC's 6 GB GPU; Mixamo needs an Adobe ID; Blender isn't installed. Kenney's kits are CC0, consistent in style, game-ready GLB, and include rigged characters with 25+ animations.
+- **Decision:** Build the world from Kenney Fantasy Town Kit, Platformer Kit and Mini Characters through a glTF-Transform build step, and render with a new `WorldView` (lighting, sky, shadows, baked scenery, animation state machine, VFX, camera feel). `GameView` (procedural) stays as the offline fallback. Gameplay code and hitboxes are unchanged.
+- **Consequences:** About 2.3 MB of assets (one character loaded at a time). The art direction and review log are in ART_DIRECTION.md. AI-generated custom assets can be added later through the same pipeline.

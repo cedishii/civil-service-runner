@@ -2,6 +2,19 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-29
+
+### Added
+- Complete visual overhaul ("Storybook Sky Town"): modular townhouses, hand-painted cobblestone streets, timber bridges over a stone causeway, floating islands, market stalls, lanterns, banners and trees, built from Kenney CC0 kits.
+- Animated characters (8 to choose from) with blended idle, sprint, jump, fall, slide, crash and celebrate animations, lane-change lean and landing squash.
+- Golden-hour lighting with soft shadows, sky dome, fog, reflections; coin sparkles, dust, bursts, drifting leaves, speed lines, camera shake and speed FOV.
+- Themed obstacles (barrel rows, banner gates, market stalls, carts), gold coins, glowing power-ups, stone answer gates with wooden signs.
+- New HUD, game fonts, loading screen with tips, shop with a 3D turntable preview and character portraits.
+- Asset pipeline (`scripts/build-assets.mjs`) and art direction document.
+
+### Changed
+- The in-game currency is shown as coins.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

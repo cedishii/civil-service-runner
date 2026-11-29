@@ -7,7 +7,7 @@ import { RunScreen } from "./RunScreen";
 import { Results } from "./Results";
 import { ReportDialog } from "../components/ReportDialog";
 import { checkAchievements, grant } from "../lib/achievements";
-import { cosmeticsFor, loadoutFor } from "../lib/catalog";
+import { characterModel, cosmeticsFor, loadoutFor } from "../lib/catalog";
 
 /** Builds a session pack, runs the game, then shows the knowledge report and run score. */
 export function RunFlow({ reviewerId, nav, use = { headStart: false, scoreBooster: false } }: { reviewerId: string | null; nav: Nav; use?: { headStart: boolean; scoreBooster: boolean } }) {
@@ -71,6 +71,7 @@ export function RunFlow({ reviewerId, nav, use = { headStart: false, scoreBooste
         settings={settings}
         cosmetics={cosmeticsFor(profile.equipped)}
         loadout={runLoadout}
+        characterModel={characterModel(profile.equipped)}
         onReport={(id) => setReporting(id)}
         onFinish={async (result, walletSpent, perf, boardRidesUsed) => {
           await store.finishRun(result, reviewerId, walletSpent, { boardRides: boardRidesUsed, headStart: !!runLoadout.startShield, scoreBooster: (runLoadout.startMultiplier ?? 1) > 1 });

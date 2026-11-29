@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Accessory, Cosmetics } from "./game-view";
 
 const std = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true, ...extra });
@@ -56,11 +58,38 @@ export function buildCharacter(c: Pick<Cosmetics, "body" | "accent" | "skin" | "
 }
 
 export function buildBoard(color: string): THREE.Group {
+  // a shaped glider deck: rounded outline, bevelled edges, a contrasting stripe and a glowing underside
   const g = new THREE.Group();
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 1.7), std(hex(color, "#FBF7EF"), { metalness: 0.3, roughness: 0.4 }));
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.03, 1.76), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
-  glow.position.y = -0.05;
-  g.add(deck, glow);
+  const shape = new THREE.Shape();
+  const w = 0.42, l = 0.85, r = 0.38;
+  shape.moveTo(-w, -l + r);
+  shape.quadraticCurveTo(-w, -l, -w + r * 0.9, -l);
+  shape.lineTo(w - r * 0.9, -l);
+  shape.quadraticCurveTo(w, -l, w, -l + r);
+  shape.lineTo(w, l - r);
+  shape.quadraticCurveTo(w, l, w - r * 0.9, l);
+  shape.lineTo(-w + r * 0.9, l);
+  shape.quadraticCurveTo(-w, l, -w, l - r);
+  shape.closePath();
+  const deckGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.03, bevelSegments: 3, curveSegments: 12 });
+  deckGeo.rotateX(-Math.PI / 2);
+  // kick up the tail and nose slightly
+  const pos = deckGeo.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const t = Math.max(0, Math.abs(z) - 0.55) / 0.35;
+    pos.setY(i, pos.getY(i) + t * t * 0.12);
+  }
+  deckGeo.computeVertexNormals();
+  const deck = new THREE.Mesh(deckGeo, std(hex(color, "#FBF7EF"), { roughness: 0.45, metalness: 0.15 }));
+  const base = new THREE.Color(color);
+  const stripeColor = base.getHSL({ h: 0, s: 0, l: 0 }).l > 0.6 ? 0x7c6cf2 : 0xffd27a;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 1.3), std(stripeColor, { roughness: 0.4 }));
+  stripe.position.y = 0.085;
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.7), new THREE.MeshBasicMaterial({ color: 0x8ff6ff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = -0.04;
+  g.add(deck, stripe, glow);
   return g;
 }
 
@@ -144,4 +173,111 @@ export function mountPreview(canvas: HTMLCanvasElement, look: Pick<Cosmetics, "b
     cancelAnimationFrame(raf);
     renderer.dispose();
   };
+}
+
+// ---------- shop previews with the real character models ----------
+
+const gltfCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>();
+function loadGltf(url: string) {
+  if (!gltfCache.has(url)) gltfCache.set(url, new GLTFLoader().loadAsync(url) as Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>);
+  return gltfCache.get(url)!;
+}
+
+function studio(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera } {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a3f6a, 2.2));
+  const key = new THREE.DirectionalLight(0xffe2b0, 2.2);
+  key.position.set(2, 4, 3);
+  const rim = new THREE.DirectionalLight(0x8fb8ff, 1.4);
+  rim.position.set(-3, 2, -3);
+  scene.add(key, rim);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  camera.position.set(0, 1.0, 3.1);
+  camera.lookAt(0, 0.62, 0);
+  return { scene, camera };
+}
+
+/** Turntable preview of a character model playing its idle animation (and its board, if any). */
+export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, boardColor?: string | null): () => void {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const { scene, camera } = studio();
+  const holder = new THREE.Group();
+  scene.add(holder);
+  let mixer: THREE.AnimationMixer | null = null;
+  let disposed = false;
+  void loadGltf(url).then((g) => {
+    if (disposed) return;
+    const model = cloneSkinned(g.scene);
+    model.scale.setScalar(1.3);
+    holder.add(model);
+    mixer = new THREE.AnimationMixer(model);
+    const idle = g.animations.find((a) => a.name === "idle");
+    if (idle) mixer.clipAction(idle).play();
+    if (boardColor) {
+      const b = buildBoard(boardColor);
+      b.scale.setScalar(0.8);
+      holder.add(b);
+      model.position.y = 0.12;
+    }
+  });
+  let raf = 0;
+  let last = performance.now();
+  const loop = (t: number) => {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) {
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+    }
+    mixer?.update((t - last) / 1000);
+    last = t;
+    holder.rotation.y = Math.sin(t / 1800) * 0.6;
+    renderer.render(scene, camera);
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  return () => {
+    disposed = true;
+    cancelAnimationFrame(raf);
+    renderer.dispose();
+  };
+}
+
+const portraitCache = new Map<string, Promise<string>>();
+let portraitRenderer: THREE.WebGLRenderer | null = null;
+
+/** A small rendered portrait (PNG data URL) of a character, made once with one shared renderer. */
+export function characterPortrait(url: string): Promise<string> {
+  if (!portraitCache.has(url)) {
+    portraitCache.set(
+      url,
+      loadGltf(url).then((g) => {
+        portraitRenderer ??= new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        const r = portraitRenderer;
+        r.setSize(160, 160, false);
+        r.outputColorSpace = THREE.SRGBColorSpace;
+        r.toneMapping = THREE.ACESFilmicToneMapping;
+        const { scene, camera } = studio();
+        camera.position.set(0.3, 0.95, 2.3);
+        camera.lookAt(0, 0.66, 0);
+        const model = cloneSkinned(g.scene);
+        model.scale.setScalar(1.15);
+        model.rotation.y = -0.35;
+        const mixer = new THREE.AnimationMixer(model);
+        const idle = g.animations.find((a) => a.name === "idle");
+        if (idle) {
+          mixer.clipAction(idle).play();
+          mixer.update(0.4);
+        }
+        scene.add(model);
+        r.render(scene, camera);
+        return r.domElement.toDataURL("image/png");
+      }),
+    );
+  }
+  return portraitCache.get(url)!;
 }

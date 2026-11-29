@@ -61,4 +61,4 @@ docs/                project knowledge base
 
 All project knowledge lives in [docs/](docs/README.md).
 
-License: All rights reserved (see LICENSE). Bundled third-party content keeps its own licence (`packages/content/vendor/mrph/LICENSE`).
+License: All rights reserved (see LICENSE). Bundled third-party content keeps its own licence: questions (`packages/content/vendor/mrph/LICENSE`, MIT) and 3D models by Kenney (`art/sources/kenney/*/License.txt`, CC0).

@@ -2,6 +2,12 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-29 (night): visual overhaul (v0.3.0)
+
+- Assessed the visuals, wrote ART_DIRECTION.md, checked the free tools (Kenney chosen; GPU too small for Hunyuan3D/TRELLIS; Meshy/Tripo/Mixamo need owner accounts).
+- Built the asset pipeline and the new WorldView, scenery, VFX, character animation, HUD, loading screen and shop previews. Five screenshot review passes fixed the road, shadows, clouds, coins, planks, board and shop preview.
+- Tests: 69 unit tests pass. End-to-end: runner (low preset), import and screens pass; screenshots regenerated.
+
 ## 2026-11-29 (evening): free AI, shop, performance, screenshots
 
 - Added free AI providers with the user's own key (TD-025) and a runner-style shop with boards, upgrades and consumables (TD-026).

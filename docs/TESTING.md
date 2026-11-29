@@ -20,7 +20,7 @@ npx playwright test      # end-to-end on the production build (vite preview)
 | Unit tests (9 files, 69 tests) | `npx vitest run` | **69 passed** |
 | Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
 | End-to-end (4 tests incl. screenshot capture) | `npx playwright test` | **4 passed** |
-| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (6.3 MB) |
+| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (8.9 MB, includes 3D assets) |
 | Phone performance gate (TD-004) | manual on a real phone | **not run yet** (needs the owner's device) |
 
 ## What is covered

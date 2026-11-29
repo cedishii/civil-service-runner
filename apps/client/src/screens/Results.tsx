@@ -72,7 +72,7 @@ export function Results({ result, perf, onAgain, onMistakes, onHome }: { result:
           <div className="muted small">Run</div>
           <div className="row spread" style={{ marginTop: 6 }}>
             <span className="big">{result.distanceM} m</span>
-            <span style={{ color: "var(--brass-500)", fontWeight: 800 }}>✒ {result.quills}</span>
+            <span style={{ color: "var(--brass-500)", fontWeight: 800 }}>🪙 {result.quills}</span>
           </div>
           <div className="muted small">
             Score {result.score} · Best {profile.bestDistance} m {result.distanceM >= profile.bestDistance && result.distanceM > 0 ? "· New best!" : ""}

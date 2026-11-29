@@ -35,7 +35,7 @@ export function Profile({ nav }: { nav: Nav }) {
             <div className="muted small">{profile.xp} XP · {lv.toNext} XP to next level</div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div style={{ color: "var(--brass-500)", fontWeight: 800, fontSize: "1.3em" }}>✒ {profile.quills}</div>
+            <div style={{ color: "var(--brass-500)", fontWeight: 800, fontSize: "1.3em" }}>🪙 {profile.quills}</div>
             <button className="btn small primary" onClick={() => nav({ name: "shop" })}>Shop</button>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function Profile({ nav }: { nav: Nav }) {
               <strong>{profile.achievements[a.id] ? "★" : "☆"} {a.title}</strong>
               <div className="muted small">{a.description} · {a.track}</div>
             </div>
-            <span className="small" style={{ color: "var(--brass-500)" }}>+{a.reward} ✒</span>
+            <span className="small" style={{ color: "var(--brass-500)" }}>+{a.reward} 🪙</span>
           </div>
         ))}
       </div>

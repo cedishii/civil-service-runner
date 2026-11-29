@@ -6,7 +6,7 @@ export interface Achievement {
   title: string;
   description: string;
   track: "game" | "learning";
-  reward: number; // quills
+  reward: number; // coins
 }
 
 export const ACHIEVEMENTS: Achievement[] = [
@@ -58,11 +58,11 @@ export async function grant(ids: string[]) {
   const p = store.state.profile;
   const now = new Date().toISOString();
   const achievements = { ...p.achievements };
-  let quills = p.quills;
+  let coins = p.quills;
   for (const id of ids) {
     if (achievements[id]) continue;
     achievements[id] = now;
-    quills += ACHIEVEMENTS.find((a) => a.id === id)?.reward ?? 0;
+    coins += ACHIEVEMENTS.find((a) => a.id === id)?.reward ?? 0;
   }
-  await store.updateProfile({ achievements, quills });
+  await store.updateProfile({ achievements, quills: coins });
 }

@@ -73,6 +73,7 @@ Notes on the as-built implementation:
 | F-75 | Power-up upgrades and consumables (head start, score booster, board rides) | Game | | Tested | 7 | TD-026 |
 | F-76 | Shop with 3D character preview, outfits and accessories | Game | | Tested | 7 | TD-026 |
 | F-77 | Performance: lazy-loaded screens, merged scenery, adaptive resolution, auto quality | Platform | | Implemented | 7 | NFR-1, NFR-2 |
+| F-78 | Visual overhaul: storybook town world, animated characters, lighting, VFX, new HUD, loading screen | Game | | Tested | 7 | TD-028 |
 
 ## Details of MVP features
 

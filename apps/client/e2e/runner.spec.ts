@@ -40,7 +40,7 @@ async function lessonPdf(): Promise<Buffer> {
 }
 
 test("home loads the bundled reviewers and the runner works end to end", async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(300_000);
   const errors = await errorsOf(page);
   await page.goto("/");
   await expect(page.getByText("Daily goal")).toBeVisible();
@@ -51,6 +51,11 @@ test("home loads the bundled reviewers and the runner works end to end", async (
   // run with questions; answer every checkpoint card, steer randomly
   await page.getByRole("button", { name: "Play" }).click();
   await page.evaluate(() => localStorage.setItem("e2e-hooks", "1"));
+  await page.reload();
+  await page.getByText("Daily goal").waitFor();
+  // CPU-rendered headless Chrome is slow: use the light preset for this functional test
+  await page.evaluate(() => (window as any).__store.updateSettings({ quality: "low", showFps: true }));
+  await page.getByRole("button", { name: "Play" }).click();
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(page.locator("canvas")).toBeVisible();
   // keep a shield up so the run reaches the question encounters

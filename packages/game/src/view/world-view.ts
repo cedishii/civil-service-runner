@@ -1,0 +1,514 @@
+import * as THREE from "three";
+import type { RunSimulation, SimEvent } from "../sim/simulation";
+import type { Entity } from "../sim/track";
+import { laneX } from "../sim/constants";
+import { Rng } from "../sim/rng";
+import { KIT, bake, place, type AssetLibrary, type CharacterRig } from "./assets";
+import { TILE, buildCloud, buildIsland, buildTile } from "./scenery";
+import { Drifters, Particles, SpeedLines } from "./vfx";
+import { makeLabel, type Cosmetics, type Quality } from "./game-view";
+import { buildBoard } from "./character";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+
+const SLOTS = 5;
+const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
+const CHAR_SCALE = 2.6;
+
+interface Palette {
+  top: string;
+  horizon: string;
+  bottom: string;
+  sun: string;
+  sunDir: THREE.Vector3;
+  hemiSky: number;
+  hemiGround: number;
+  sunIntensity: number;
+}
+
+function paletteFor(c: Cosmetics): Palette {
+  if (c.sky === "#071a24") return { top: "#071a24", horizon: "#13506a", bottom: "#0a2a38", sun: "#7ff6ff", sunDir: new THREE.Vector3(0.3, 0.35, 1).normalize(), hemiSky: 0x6fd6ff, hemiGround: 0x1b3a4a, sunIntensity: 1.4 };
+  if (c.sky === "#F6C9A0") return { top: "#7fb3e6", horizon: "#ffd6b0", bottom: "#f4c9a8", sun: "#fff1d6", sunDir: new THREE.Vector3(-0.5, 0.25, 1).normalize(), hemiSky: 0xcfe3ff, hemiGround: 0xe8c3a0, sunIntensity: 2.6 };
+  // default: golden-hour storybook sky
+  return { top: "#4d6fb8", horizon: "#ffc98f", bottom: "#c98a7a", sun: "#fff0c8", sunDir: new THREE.Vector3(0.45, 0.32, 1).normalize(), hemiSky: 0xb8d0ff, hemiGround: 0xd9a77a, sunIntensity: 2.8 };
+}
+
+function skyDome(p: Palette): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: { top: { value: new THREE.Color(p.top) }, horizon: { value: new THREE.Color(p.horizon) }, bottom: { value: new THREE.Color(p.bottom) }, sun: { value: new THREE.Color(p.sun) }, sunDir: { value: p.sunDir } },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sun; uniform vec3 sunDir; varying vec3 vDir;
+      void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(horizon, top, pow(min(1.0, h * 1.6), 0.7)) : mix(horizon, bottom, min(1.0, -h * 3.0));
+        float s = max(0.0, dot(normalize(vDir), normalize(sunDir)));
+        c += sun * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.35);
+        gl_FragColor = vec4(c, 1.0); }`,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(380, 32, 16), mat);
+}
+
+/**
+ * Production renderer for the runner: Kenney CC0 kit world, animated character, lighting, VFX and camera feel.
+ * It only reads the simulation (and listens to its events for effects); gameplay is unchanged.
+ */
+export class WorldView {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private sun: THREE.DirectionalLight;
+  private sky: THREE.Mesh;
+  private variants: THREE.Group[] = [];
+  private slots: { group: THREE.Group; index: number }[] = [];
+  private islands: { obj: THREE.Group; phase: number; baseY: number }[] = [];
+  private clouds: { mesh: THREE.Mesh; speed: number }[] = [];
+  private rig: CharacterRig;
+  private current = "";
+  private board: THREE.Group | null = null;
+  private meshes = new Map<number, THREE.Object3D>();
+  private sparks: Particles;
+  private dust: Particles;
+  private drifters: Drifters | null;
+  private lines: SpeedLines;
+  private time = 0;
+  private camX = 0;
+  private shake = 0;
+  private wasJumping = false;
+  private squash = 0;
+  private lean = 0;
+  private fovBase = 62;
+  private ratio = 1;
+  private maxRatio = 1;
+  private frameAvg = 16.7;
+  private sinceAdjust = 0;
+  private off: () => void;
+  private quality: Quality;
+
+  constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string) {
+    this.quality = quality;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
+    this.maxRatio = Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1);
+    this.ratio = this.maxRatio;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = quality !== "low";
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // soft studio reflections so metal (coins, lanterns) catches light
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.35;
+    pmrem.dispose();
+    const pal = paletteFor(cosmetics);
+    this.scene.fog = new THREE.Fog(new THREE.Color(pal.horizon), 55, 210);
+    this.sky = skyDome(pal);
+    this.scene.add(this.sky);
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 500);
+
+    this.scene.add(new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, 1.7));
+    this.sun = new THREE.DirectionalLight(new THREE.Color(pal.sun), pal.sunIntensity * 0.8);
+    this.sun.castShadow = quality !== "low";
+    const s = quality === "high" ? 2048 : 1024;
+    this.sun.shadow.mapSize.set(s, s);
+    Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 20, bottom: -14, near: 1, far: 90 });
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+
+    // world stretches: a few prebuilt variants, reused by the slots
+    const variantCount = quality === "low" ? 3 : 6;
+    for (let v = 0; v < variantCount; v++) this.variants.push(buildTile(lib, v, quality));
+    for (let i = 0; i < SLOTS; i++) {
+      const g = new THREE.Group();
+      this.scene.add(g);
+      this.slots.push({ group: g, index: -1 });
+    }
+
+    // distant floating islands and clouds
+    const rng = new Rng("backdrop");
+    const islandCount = quality === "low" ? 4 : 9;
+    for (let i = 0; i < islandCount; i++) {
+      const obj = buildIsland(lib, i);
+      const side = i % 2 === 0 ? 1 : -1;
+      const baseY = -14 + rng.next() * 22;
+      obj.position.set(side * (30 + rng.next() * 30), baseY, rng.next() * 320);
+      obj.scale.setScalar(0.8 + rng.next() * 0.8);
+      this.scene.add(obj);
+      this.islands.push({ obj, phase: rng.next() * 6, baseY });
+    }
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffe2c4, emissiveIntensity: 0.35 });
+    for (let i = 0; i < (quality === "low" ? 5 : 12); i++) {
+      const c = buildCloud(rng, cloudMat);
+      // clouds float high above or far below the town, never in the road's line of sight
+      const high = rng.next() < 0.55;
+      const side = rng.next() < 0.5 ? -1 : 1;
+      c.position.set(side * (high ? 15 + rng.next() * 90 : 35 + rng.next() * 80), high ? 32 + rng.next() * 30 : -30 - rng.next() * 15, rng.next() * 380);
+      c.scale.setScalar(0.9 + rng.next() * 1.2);
+      this.scene.add(c);
+      this.clouds.push({ mesh: c, speed: 0.5 + rng.next() });
+    }
+
+    // the runner
+    this.rig = lib.character(characterId);
+    this.rig.root.scale.setScalar(CHAR_SCALE);
+    this.scene.add(this.rig.root);
+    this.play("idle", 0);
+    if (cosmetics.board) {
+      this.board = buildBoard(cosmetics.board);
+      this.board.scale.setScalar(1.1);
+      this.board.visible = false;
+      this.scene.add(this.board);
+    }
+
+    // effects
+    this.sparks = new Particles(quality === "low" ? 120 : 320);
+    this.dust = new Particles(quality === "low" ? 40 : 120, false);
+    this.drifters = quality === "low" ? null : new Drifters(quality === "high" ? 70 : 40);
+    this.lines = new SpeedLines(quality === "low" ? 12 : 26);
+    this.scene.add(this.sparks.points, this.dust.points, this.lines.mesh);
+    if (this.drifters) this.scene.add(this.drifters.mesh);
+
+    this.off = sim.on((e) => this.onEvent(e));
+  }
+
+  // ---------- animation ----------
+
+  private play(name: string, fade = 0.15, once = false) {
+    if (this.current === name) return;
+    const next = this.rig.actions[name];
+    if (!next) return;
+    const prev = this.rig.actions[this.current];
+    next.reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = once;
+    next.enabled = true;
+    next.setEffectiveWeight(1);
+    if (prev && fade > 0) next.crossFadeFrom(prev, fade, true);
+    else if (prev) prev.stop();
+    next.play();
+    this.current = name;
+  }
+
+  private onEvent(e: SimEvent) {
+    const at = new THREE.Vector3(this.sim.x, this.sim.y + 1.2, this.sim.z + 0.6);
+    switch (e.type) {
+      case "quill":
+        this.sparks.emit(at, new THREE.Color(1, 0.82, 0.35), 6, { speed: 2.5, up: 2, size: 0.28, life: 0.45 });
+        break;
+      case "powerup":
+        this.sparks.emit(at, new THREE.Color(e.kind === "magnet" ? 0xff8a7a : e.kind === "shield" ? 0x5ff0dc : 0xb7a8ff), 40, { speed: 5, up: 2, size: 0.4, life: 0.8 });
+        break;
+      case "gateResolved":
+        this.sparks.emit(at.add(new THREE.Vector3(0, 0.6, 1)), new THREE.Color(e.correct ? 0x46e0c8 : 0xff6b5c), e.correct ? 60 : 30, { speed: 6, up: 3, size: 0.45, life: 0.9 });
+        if (e.correct) {
+          const yes = this.rig.actions["emote-yes"];
+          if (yes) {
+            yes.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(0.6).play();
+          }
+        }
+        break;
+      case "crash":
+        this.shake = 0.6;
+        this.play("die", 0.08, true);
+        this.dust.emit(at, new THREE.Color(0.85, 0.75, 0.6), 30, { speed: 4, up: 1, size: 0.9, life: 0.9, gravity: 2 });
+        break;
+      case "sideswipe":
+      case "shieldUsed":
+        this.shake = 0.3;
+        this.sparks.emit(at, new THREE.Color(0x5ff0dc), 24, { speed: 5, size: 0.35 });
+        break;
+      case "boardStart":
+        this.sparks.emit(new THREE.Vector3(this.sim.x, 0.2, this.sim.z), new THREE.Color(0xffffff), 30, { speed: 4, up: 1, size: 0.35 });
+        break;
+      case "boardEnd":
+        if (e.reason === "crash") this.shake = 0.35;
+        break;
+    }
+  }
+
+  // ---------- frame ----------
+
+  resize(width: number, height: number) {
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / Math.max(1, height);
+    this.fovBase = this.camera.aspect < 0.7 ? 70 : 60;
+    this.camera.updateProjectionMatrix();
+  }
+
+  get renderScale(): number {
+    return this.ratio;
+  }
+
+  render(dt: number) {
+    const sim = this.sim;
+    this.time += dt;
+    this.adaptResolution(dt);
+    const pz = sim.z;
+
+    // world slots: slot k shows the stretch that starts at tileIndex * TILE
+    const first = Math.floor((pz - 10) / TILE);
+    for (let idx = first; idx < first + SLOTS; idx++) {
+      const slot = this.slots[((idx % SLOTS) + SLOTS) % SLOTS]!;
+      if (slot.index === idx) continue;
+      slot.group.clear();
+      const n = this.variants.length;
+      const variant = this.variants[(((idx * 7 + 3) % n) + n) % n]!;
+      for (const m of variant.children) slot.group.add((m as THREE.Mesh).clone());
+      slot.group.position.z = idx * TILE;
+      slot.index = idx;
+    }
+
+    // backdrop drifts and recycles ahead
+    for (const isl of this.islands) {
+      if (isl.obj.position.z < pz - 60) isl.obj.position.z += 380;
+      isl.obj.position.y = isl.baseY + Math.sin(this.time * 0.4 + isl.phase) * 0.8;
+      isl.obj.rotation.y += dt * 0.02;
+    }
+    for (const c of this.clouds) {
+      c.mesh.position.x += c.speed * dt;
+      if (c.mesh.position.z < pz - 60) c.mesh.position.z += 420;
+      if (c.mesh.position.x > 120) c.mesh.position.x = -120;
+    }
+    this.sky.position.set(0, 0, pz);
+
+    this.updateCharacter(dt);
+    this.updateEntities();
+
+    // sun and shadow box follow the runner
+    // key light: high and from the side so shadows stay short and fall diagonally behind objects
+    this.sun.position.set(sim.x + 22, 38, pz + 18);
+    this.sun.target.position.set(sim.x * 0.5, 0, pz + 6);
+
+    // effects
+    this.sparks.update(dt);
+    this.dust.update(dt);
+    this.drifters?.update(dt, this.time, pz);
+    this.lines.update(dt, pz, sim.speed, sim.boardActive || sim.magnetT > 0);
+
+    // camera: smooth follow, speed FOV kick, shake
+    this.camX = THREE.MathUtils.damp(this.camX, sim.x * 0.6, 8, dt);
+    const shakeX = (Math.random() - 0.5) * this.shake;
+    const shakeY = (Math.random() - 0.5) * this.shake;
+    this.shake = Math.max(0, this.shake - dt * 1.6);
+    const camY = 4.3 + sim.y * 0.25;
+    this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - 7.6);
+    this.camera.lookAt(this.camX * 0.45, 1.3 + sim.y * 0.15, pz + 10);
+    const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.45 + (sim.boardActive ? 3 : 0);
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
+      this.camera.updateProjectionMatrix();
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateCharacter(dt: number) {
+    const sim = this.sim;
+    const root = this.rig.root;
+    // state machine driven by the simulation
+    if (sim.state === "crashed" || sim.state === "over") this.play("die", 0.08, true);
+    else if (sim.state !== "running") this.play("idle", 0.25);
+    else if (sim.sliding) this.play("crouch", 0.08);
+    else if (sim.jumping) this.play(sim.y > 0.15 && this.isFalling() ? "fall" : "jump", 0.1, !this.isFalling());
+    else if (sim.boardActive) this.play("idle", 0.15);
+    else this.play("sprint", 0.12);
+    const sprint = this.rig.actions["sprint"];
+    if (sprint) sprint.timeScale = sim.state === "running" ? 0.8 + sim.speed / 22 : 1;
+    this.rig.mixer.update(sim.state === "running" || sim.state === "crashed" ? dt : dt * 0.6);
+
+    // landing squash and dust
+    if (this.wasJumping && !sim.jumping && sim.state === "running") {
+      this.squash = 1;
+      this.dust.emit(new THREE.Vector3(sim.x, 0.1, sim.z), new THREE.Color(0.9, 0.82, 0.68), 10, { speed: 2.5, up: 0.6, size: 0.7, life: 0.5, gravity: 1 });
+    }
+    this.wasJumping = sim.jumping;
+    this.squash = Math.max(0, this.squash - dt * 5);
+    const sq = Math.sin(this.squash * Math.PI) * 0.12;
+
+    // lean into lane changes (from lateral offset to the target lane), never snapping
+    const targetLean = THREE.MathUtils.clamp((laneX(sim.lane) - sim.x) * 0.22, -0.35, 0.35);
+    this.lean = THREE.MathUtils.damp(this.lean, targetLean, 12, dt);
+    const ride = sim.boardActive ? 0.28 : 0;
+    root.position.set(sim.x, sim.y + ride, sim.z);
+    root.rotation.set(sim.sliding ? 0.15 : 0, -this.lean * 0.9, this.lean);
+    root.scale.set(CHAR_SCALE * (1 + sq * 0.6), CHAR_SCALE * (1 - sq), CHAR_SCALE * (1 + sq * 0.6));
+    if (this.board) {
+      this.board.visible = sim.boardActive && (sim.boardT > 3 || Math.floor(this.time * 8) % 2 === 0);
+      this.board.position.set(sim.x, sim.y + 0.12, sim.z);
+      this.board.rotation.set(0, 0, this.lean * 1.4);
+    }
+  }
+
+  private prevY = 0;
+  private falling = false;
+  private isFalling(): boolean {
+    const y = this.sim.y;
+    this.falling = y < this.prevY - 0.001;
+    this.prevY = y;
+    return this.falling;
+  }
+
+  // ---------- entities ----------
+
+  private updateEntities() {
+    const sim = this.sim;
+    const seen = new Set<number>();
+    for (const e of sim.entities) {
+      if (e.collected) continue;
+      seen.add(e.id);
+      let obj = this.meshes.get(e.id);
+      if (!obj) {
+        obj = this.makeEntity(e);
+        this.meshes.set(e.id, obj);
+        this.scene.add(obj);
+      }
+      obj.position.z = e.z;
+      if (e.kind === "quill") {
+        obj.rotation.y = this.time * 3 + e.id;
+        obj.position.y = (e.y ?? 0.35) - 0.25 + Math.sin(this.time * 4 + e.id) * 0.1;
+        // magnet: coins fly toward the runner
+        if (sim.magnetT > 0 && Math.abs(e.z - sim.z) < 7) obj.position.x = THREE.MathUtils.lerp(obj.position.x, sim.x, 0.15);
+      } else if (e.kind === "magnet" || e.kind === "shield" || e.kind === "double") {
+        obj.rotation.y = this.time * 2;
+        obj.position.y = 0.6 + Math.sin(this.time * 3) * 0.15;
+      }
+    }
+    for (const [id, obj] of this.meshes) {
+      if (!seen.has(id)) {
+        this.scene.remove(obj);
+        obj.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+          if (m && m.map && m.userData.ownTexture) {
+            m.map.dispose();
+            m.dispose();
+          }
+        });
+        this.meshes.delete(id);
+      }
+    }
+  }
+
+  private makeEntity(e: Entity): THREE.Object3D {
+    const lib = this.lib;
+    const x = laneX(e.lane);
+    const g = new THREE.Group();
+    g.position.set(x, 0, e.z);
+    switch (e.kind) {
+      case "low": {
+        // a row of barrels and crates across the lane: jump over
+        const v = e.id % 3;
+        const items = v === 0 ? ["p:barrel", "p:crate", "p:barrel"] : v === 1 ? ["p:crate", "p:crate-strong", "p:crate"] : ["p:barrel", "p:barrel", "p:crate"];
+        items.forEach((n, i) => g.add(place(lib, n, (i - 1) * 0.68, 0, (i % 2) * 0.1, i * 0.7, 1.55)));
+        break;
+      }
+      case "high": {
+        // a timber gate with a hanging market awning: slide under
+        g.add(place(lib, "pillar-wood", 1.05, 0, 0, 0, [1.4, 2.7, 1.4]));
+        g.add(place(lib, "pillar-wood", -1.05, 0, 0, 0, [1.4, 2.7, 1.4]));
+        const aw = place(lib, "overhang", 0, -1.25, 0.45, -Math.PI / 2, [2.4, 3.6, 2.4]);
+        g.add(aw);
+        g.add(place(lib, e.id % 2 ? "banner-red" : "banner-green", 0, 0.9, 0.2, Math.PI / 2, [1.6, 1.6, 2.6]));
+        break;
+      }
+      case "wall": {
+        // a market stall or a loaded cart blocks the lane: change lanes
+        const n = e.id % 3 === 0 ? "cart-high" : e.id % 3 === 1 ? "stall-red" : "stall-green";
+        g.add(place(lib, n, 0, 0, 0, n === "cart-high" ? 0 : Math.PI, n === "cart-high" ? 2.4 : [2.1, 2.4, 1.6]));
+        break;
+      }
+      case "cart": {
+        g.add(place(lib, "cart", 0, 0, 0, Math.PI, 2.9));
+        break;
+      }
+      case "quill": {
+        const coin = place(lib, "p:coin-gold", 0, 0, 0, 0, 1.5);
+        coin.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) {
+            (o as THREE.Mesh).material = GOLD;
+            o.castShadow = false;
+          }
+        });
+        g.add(coin);
+        g.position.x = x;
+        break;
+      }
+      case "magnet":
+      case "shield":
+      case "double": {
+        const name = e.kind === "magnet" ? "p:star" : e.kind === "shield" ? "p:heart" : "p:jewel";
+        g.add(place(lib, name, 0, 0, 0, 0, 2.3));
+        const glow = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 32), new THREE.MeshBasicMaterial({ color: e.kind === "magnet" ? 0xffb35c : e.kind === "shield" ? 0x5ff0dc : 0xb7a8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+        glow.position.y = 0.45;
+        g.add(glow);
+        break;
+      }
+      case "gate": {
+        g.position.x = 0;
+        // stone pillars with banners and a wooden answer sign over each lane
+        for (const side of [-1, 1]) {
+          g.add(place(lib, "pillar-stone", side * 4.2, 0, 0, 0, [KIT, KIT * 1.6, KIT]));
+          g.add(place(lib, side > 0 ? "banner-red" : "banner-green", side * 4.2, 1.2, 0, side > 0 ? Math.PI : 0, [2, 2.4, 2]));
+        }
+        const enc = this.sim.encounters.find((en) => en.id === e.encounterId);
+        enc?.choicesByLane.forEach((choice, lane) => {
+          if (!choice) return;
+          const lx = laneX(lane);
+          g.add(place(lib, "p:sign", lx, 0, 0, Math.PI, [5.2, 5.8, 3]));
+          const label = makeLabel(`${String.fromCharCode(65 + lane)}  ${choice.text}`);
+          label.userData.ownTexture = true;
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.22), label);
+          panel.position.set(lx, 2.6, -0.32);
+          panel.rotation.y = Math.PI;
+          g.add(panel);
+        });
+        break;
+      }
+      case "checkpoint": {
+        g.position.x = 0;
+        for (const side of [-1, 1]) {
+          g.add(place(lib, "pillar-stone", side * 4.2, 0, 0, 0, [KIT, KIT * 1.9, KIT]));
+          g.add(place(lib, "p:flag", side * 4.2, KIT * 1.9, 0, 0, 2.2));
+        }
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.22, 10, 40, Math.PI), new THREE.MeshStandardMaterial({ color: 0x8d7cff, emissive: 0x4b3bd1, emissiveIntensity: 0.9, roughness: 0.4 }));
+        arch.position.y = KIT * 1.9 - 0.4;
+        g.add(arch);
+        break;
+      }
+      case "door": {
+        g.add(place(lib, "wall-wood-door", 0, 0, 0, -Math.PI / 2, [2.4, 2.6, 2.4]));
+        const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), new THREE.MeshBasicMaterial({ color: 0x46e0c8, transparent: true, opacity: 0.35, depthWrite: false }));
+        glow.position.set(0, 1.2, -0.2);
+        g.add(glow);
+        break;
+      }
+    }
+    return g;
+  }
+
+  private adaptResolution(dt: number) {
+    if (dt <= 0 || dt > 0.25) return;
+    this.frameAvg = this.frameAvg * 0.95 + dt * 1000 * 0.05;
+    this.sinceAdjust += dt;
+    if (this.sinceAdjust < 2) return;
+    let next = this.ratio;
+    if (this.frameAvg > 19 && this.ratio > 0.6) next = Math.max(0.6, this.ratio - 0.15);
+    else if (this.frameAvg < 13 && this.ratio < this.maxRatio) next = Math.min(this.maxRatio, this.ratio + 0.1);
+    if (next !== this.ratio) {
+      this.ratio = next;
+      const size = this.renderer.getSize(new THREE.Vector2());
+      this.renderer.setPixelRatio(next);
+      this.renderer.setSize(size.x, size.y, false);
+      this.sinceAdjust = 0;
+    }
+  }
+
+  dispose() {
+    this.off();
+    this.sparks.dispose();
+    this.dust.dispose();
+    this.renderer.dispose();
+    void bake;
+    void this.quality;
+  }
+}

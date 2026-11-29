@@ -5,4 +5,6 @@ export type { Entity, EntityKind } from "./sim/track";
 export { GameView, type Accessory, type Cosmetics, type Quality } from "./view/game-view";
 export { attachInput } from "./view/input";
 export { FrameStats } from "./view/frame-stats";
-export { buildCharacter, mountPreview } from "./view/character";
+export { buildCharacter, mountPreview, mountCharacterPreview, characterPortrait } from "./view/character";
+export { AssetLibrary } from "./view/assets";
+export { WorldView } from "./view/world-view";

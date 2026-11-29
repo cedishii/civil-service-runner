@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnswerFeedback, GameQuestion, QuestionProvider, RunResult } from "@app/contracts";
-import { FrameStats, GameView, RunSimulation, attachInput, type Cosmetics, type Encounter, type Intent, type Loadout, type Quality } from "@app/game";
+import { AssetLibrary, FrameStats, GameView, RunSimulation, WorldView, attachInput, type Cosmetics, type Encounter, type Intent, type Loadout, type Quality } from "@app/game";
 import { QuestionCard } from "../components/QuestionCard";
 import { RichText } from "../components/RichText";
 
@@ -20,6 +20,7 @@ interface Props {
   onReport?: (questionId: string) => void;
   cosmetics?: Cosmetics;
   loadout?: Loadout;
+  characterModel?: string;
 }
 
 interface Hud {
@@ -36,7 +37,24 @@ interface Hud {
 
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
 
-export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout }: Props) {
+export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a" }: Props) {
+  const [assets, setAssets] = useState<AssetLibrary | null | "failed">(() => cachedAssets(characterModel));
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (assets) return;
+    let cancelled = false;
+    loadAssets(characterModel, (d, t) => !cancelled && setProgress(d / t))
+      .then((lib) => !cancelled && setAssets(lib))
+      .catch(() => !cancelled && setAssets("failed"));
+    return () => {
+      cancelled = true;
+    };
+  }, [assets, characterModel]);
+  if (!assets) return <LoadingScreen progress={progress} />;
+  return <RunInner {...{ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel }} assets={assets === "failed" ? null : assets} />;
+}
+
+function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, assets }: Props & { assets: AssetLibrary | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<RunSimulation | null>(null);
   const finished = useRef(false);
@@ -69,7 +87,8 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
     simRef.current = sim;
     // end-to-end tests can reach the running simulation (off unless this flag is set)
     if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __sim?: RunSimulation }).__sim = sim;
-    const view = new GameView(canvas, sim, settings.quality, cosmetics);
+    // the polished world when assets loaded; the simple procedural view as a fallback
+    const view = assets && cosmetics ? new WorldView(canvas, sim, assets, settings.quality, cosmetics, characterModel ?? "male-a") : new GameView(canvas, sim, settings.quality, cosmetics);
     const resize = () => view.resize(canvas.clientWidth, canvas.clientHeight);
     resize();
     window.addEventListener("resize", resize);
@@ -81,7 +100,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           break;
         case "gateResolved":
           setGate(null);
-          showToast(e.correct ? "Correct! +quills" : `Answer: ${e.feedback.correctAnswerText}`, e.correct ? "ok" : "bad");
+          showToast(e.correct ? "Correct! +coins" : `Answer: ${e.feedback.correctAnswerText}`, e.correct ? "ok" : "bad");
           break;
         case "questionShown":
           setCard({ q: e.question, enc: e.encounter });
@@ -90,7 +109,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           showToast(e.defeated ? `Guardian defeated! ${e.correct}/${e.total}` : `The guardian retreats (${e.correct}/${e.total})`, e.defeated ? "ok" : "info");
           break;
         case "powerup":
-          showToast({ magnet: "Magnet!", shield: "Shield!", double: "Double quills!" }[e.kind], "info");
+          showToast({ magnet: "Magnet!", shield: "Shield!", double: "Double coins!" }[e.kind], "info");
           break;
         case "boardStart":
           showToast("Board!", "info");
@@ -177,10 +196,8 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           ❚❚
         </button>
         <div className="stats">
-          <span className="pill">{hud.distance} m</span>
-          <span className="pill" style={{ color: "var(--brass-500)" }}>
-            ✒ {hud.quills} {hud.multiplier > 1 && <small>×{hud.multiplier}</small>}
-          </span>
+          <span className="pill"><i className="dist-icon" aria-hidden /> {hud.distance} m</span>
+          <span className="pill coins"><i className="coin-icon" aria-hidden /> {hud.quills}{hud.multiplier > 1 && <span className="mult">×{hud.multiplier}</span>}</span>
           {loadout?.board && (
             <button className="pill" style={{ border: 0, color: hud.board ? "var(--teal-500)" : undefined }} aria-label="Ride board" disabled={!hud.rides && !hud.board} onClick={() => intent("board")}>
               🛹 {hud.board ? `${hud.board}s` : `×${hud.rides}`}
@@ -240,7 +257,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
 
       {state === "paused" && (
         <div className="overlay">
-          <div className="card" style={{ width: 300, textAlign: "center" }}>
+          <div className="card crash-card" style={{ width: 300, textAlign: "center" }}>
             <h2>Paused</h2>
             <button
               className="btn primary block"
@@ -260,9 +277,9 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
 
       {state === "crashed" && (
         <div className="overlay">
-          <div className="card" style={{ width: 300, textAlign: "center" }}>
+          <div className="card crash-card" style={{ width: 300, textAlign: "center" }}>
             <h2>Crashed!</h2>
-            <p className="muted">{hud.distance} m · ✒ {hud.quills}</p>
+            <p className="muted">{hud.distance} m · 🪙 {hud.quills}</p>
             {canRevive && (
               <button
                 className="btn teal block"
@@ -272,7 +289,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
                   setState(sim?.state ?? "running");
                 }}
               >
-                Revive (100 ✒)
+                Revive (100 🪙)
               </button>
             )}
             <button className="btn primary block" style={{ marginTop: 8 }} onClick={finish}>
@@ -281,6 +298,48 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ---------- asset loading (shared across runs) ----------
+
+const assetCache = new Map<string, AssetLibrary>();
+let pending: Promise<AssetLibrary> | null = null;
+
+function cachedAssets(model: string): AssetLibrary | null {
+  return assetCache.get(model) ?? null;
+}
+
+async function loadAssets(model: string, onProgress: (done: number, total: number) => void): Promise<AssetLibrary> {
+  if (assetCache.has(model)) return assetCache.get(model)!;
+  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, [model], onProgress);
+  const lib = await pending;
+  pending = null;
+  assetCache.clear(); // keep one character in memory
+  assetCache.set(model, lib);
+  return lib;
+}
+
+const TIPS = [
+  "Run into the lane with the right answer.",
+  "Math questions pause the run, so take your time.",
+  "Double-tap to ride your board: it saves you from one crash.",
+  "Wrong answers never end your run. Read the explanation!",
+  "Mistakes come back later so you can get them right.",
+];
+
+function LoadingScreen({ progress }: { progress: number }) {
+  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  return (
+    <div className="run loading-screen">
+      <div className="loading-inner">
+        <div className="loading-logo">Study Runner</div>
+        <div className="loading-bar" aria-label="Loading">
+          <span style={{ width: `${Math.max(8, progress * 100)}%` }} />
+        </div>
+        <p className="loading-tip">{tip}</p>
+      </div>
     </div>
   );
 }

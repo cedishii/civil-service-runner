@@ -370,7 +370,7 @@ export class GameView {
 }
 
 /** Text panel for gate answers. Large, high-contrast, wraps to 3 lines. */
-function makeLabel(text: string): THREE.MeshBasicMaterial {
+export function makeLabel(text: string): THREE.MeshBasicMaterial {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 296;
