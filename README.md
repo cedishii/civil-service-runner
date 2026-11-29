@@ -1,23 +1,54 @@
 # Civil Service Runner (working name)
 
-A mobile-first study game: import almost any learning material (PDF, DOCX, notes), let AI turn it into a source-grounded, validated question bank, then practise it inside a real 3D endless runner that adapts to what you still need to learn.
+A mobile-first study game: import almost any learning material (PDF, Word, PowerPoint, notes, photos of pages), turn it into a source-cited, validated question bank, then practise it inside a 3D endless runner and calm study modes that adapt to what you still need to learn.
 
-The Philippine Civil Service Examination is the first demonstration subject. The platform is meant for any subject.
+The Philippine Civil Service Exam is the first bundled subject (680 community practice questions, MIT-licensed, plus original math questions). The platform works for any subject.
 
 ## Status
 
-**Phase 0 (research and architecture) is complete. No application code exists yet.** The proposed architecture and MVP scope are waiting for approval. See [docs/PLANNING_REPORT.md](docs/PLANNING_REPORT.md).
+The MVP is built and tested (see [docs/ROADMAP.md](docs/ROADMAP.md)). Still waiting on owner actions: the phone performance test, a Supabase project and an AI key.
+
+## Run it
+
+Requirements: Node 22+ (24 used), npm.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests
+npx playwright test   # end-to-end (after: npx playwright install chromium)
+```
+
+### Android
+
+```bash
+npm run build
+cd apps/client && npx cap sync android
+cd android && gradlew.bat assembleDebug    # needs JAVA_HOME = a JDK 21
+```
+
+The debug APK lands in `apps/client/android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### Optional AI generation
+
+Imports work offline with the built-in generator. For AI-written questions and assistant answers, deploy `supabase/functions/generate` (the API key stays on the server) and paste its URL into Profile → AI generation. See [docs/AI_SYSTEM.md](docs/AI_SYSTEM.md).
+
+## Structure
+
+```
+apps/client          React + Vite app, Capacitor Android project
+packages/game        3D runner (simulation + Three.js view), knows nothing about subjects
+packages/questions   question checking, gate fit, validation
+packages/learning    FSRS scheduling, mastery, sessions, analytics, plans
+packages/reviewer    on-device document import and question generation
+packages/content     bundled reviewers (vendor/mrph is MIT, see its LICENSE)
+packages/contracts   shared types
+supabase/            cloud schema with RLS and the AI proxy function
+docs/                project knowledge base
+```
 
 ## Documentation
 
-All project knowledge lives in [docs/](docs/README.md). Start with the [documentation index](docs/README.md).
+All project knowledge lives in [docs/](docs/README.md).
 
-## Proposed stack (not final)
-
-TypeScript, React, Vite, Three.js and Capacitor on the client; Supabase (Postgres, Auth, Storage, pgvector) as the backend; a Python worker for document processing; provider-neutral AI. Details and alternatives are in [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md).
-
-## Setup
-
-Not applicable yet. Setup instructions arrive with Phase 1.
-
-License: All rights reserved (see LICENSE).
+License: All rights reserved (see LICENSE). Bundled third-party content keeps its own licence (`packages/content/vendor/mrph/LICENSE`).

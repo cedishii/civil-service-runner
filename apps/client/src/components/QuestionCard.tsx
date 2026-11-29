@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnswerFeedback, AnswerInput, GameQuestion } from "@app/contracts";
-import { parseNumber } from "@app/questions";
+import { evaluateExpression, parseNumber } from "@app/questions";
+import { MathField } from "./MathField";
 import { RichText } from "./RichText";
 
 interface Props {
@@ -19,6 +20,7 @@ export function QuestionCard({ question, onAnswer, onContinue, onReport, allowSk
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [mathMode, setMathMode] = useState(false);
   const [order, setOrder] = useState<string[]>(() => question.choices.map((c) => c.id));
   const inputRef = useRef<HTMLInputElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
@@ -66,7 +68,7 @@ export function QuestionCard({ question, onAnswer, onContinue, onReport, allowSk
   const submitTyped = () => {
     if (!text.trim()) return;
     if (question.type === "numeric") {
-      const value = parseNumber(text);
+      const value = parseNumber(text) ?? evaluateExpression(text);
       submit(value === null ? { kind: "text", text } : { kind: "numeric", value, raw: text });
     } else submit({ kind: "text", text });
   };
@@ -131,6 +133,14 @@ export function QuestionCard({ question, onAnswer, onContinue, onReport, allowSk
             submitTyped();
           }}
         >
+          {question.type === "numeric" && (
+            <button type="button" className="btn small ghost" style={{ color: "var(--ink-600)", borderColor: "var(--paper-200)", marginBottom: 8 }} onClick={() => setMathMode((m) => !m)}>
+              {mathMode ? "Use plain keyboard" : "Use math keyboard (fractions, powers, roots)"}
+            </button>
+          )}
+          {mathMode && question.type === "numeric" ? (
+            <MathField disabled={!!feedback} onChange={(ascii) => setText(ascii)} />
+          ) : (
           <input
             ref={inputRef}
             className="answer"
@@ -141,6 +151,7 @@ export function QuestionCard({ question, onAnswer, onContinue, onReport, allowSk
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.stopPropagation()}
           />
+          )}
           {!feedback && (
             <button className="btn primary block" style={{ marginTop: 10 }} type="submit">
               Submit

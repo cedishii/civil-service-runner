@@ -81,7 +81,7 @@ export function checkAnswer(q: Question, input: AnswerInput): boolean {
       return checkNumeric(q, input.value) || checkText(q, input.raw);
     case "text": {
       if (a.numeric) {
-        const v = parseNumber(input.text);
+        const v = parseNumber(input.text) ?? evaluateExpression(input.text);
         return v !== null && checkNumeric(q, v);
       }
       return checkText(q, input.text);
@@ -262,4 +262,77 @@ export function isActive(q: Question, useValidatedUnreviewed: boolean): boolean 
   if (q.validationStatus !== "validated" && !(q.validationStatus === "needs_review" && q.approvalStatus === "approved")) return false;
   if (q.approvalStatus === "rejected") return false;
   return q.approvalStatus === "approved" || useValidatedUnreviewed;
+}
+
+// ---------- safe arithmetic (math keyboard answers) ----------
+
+/**
+ * Evaluates a small arithmetic expression without eval(): numbers, + - * / ^, parentheses,
+ * sqrt(), pi, and implicit multiplication like 2(3). Accepts MathLive ASCII-math such as "(1)/(4)".
+ * Returns null for anything else.
+ */
+export function evaluateExpression(src: string): number | null {
+  const s = src
+    .replace(/\s+/g, "")
+    .replace(/·|×|\cdot|\times/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/−/g, "-")
+    .replace(/\pi|π/g, "pi")
+    .replace(/,/g, "");
+  let i = 0;
+  const peek = () => s[i];
+  const eat = (c: string) => (s[i] === c ? (i++, true) : false);
+  function expr(): number {
+    let v = term();
+    for (;;) {
+      if (eat("+")) v += term();
+      else if (eat("-")) v -= term();
+      else return v;
+    }
+  }
+  function term(): number {
+    let v = factor();
+    for (;;) {
+      if (eat("*")) v *= factor();
+      else if (eat("/")) v /= factor();
+      else if (peek() === "(" || peek() === "p" || peek() === "s") v *= factor(); // implicit multiplication
+      else return v;
+    }
+  }
+  function factor(): number {
+    let v = unary();
+    if (eat("^")) v = Math.pow(v, factor());
+    return v;
+  }
+  function unary(): number {
+    if (eat("-")) return -unary();
+    if (eat("+")) return unary();
+    return atom();
+  }
+  function atom(): number {
+    if (eat("(")) {
+      const v = expr();
+      if (!eat(")")) throw new Error(")");
+      return v;
+    }
+    if (s.startsWith("sqrt", i)) {
+      i += 4;
+      return Math.sqrt(atom());
+    }
+    if (s.startsWith("pi", i)) {
+      i += 2;
+      return Math.PI;
+    }
+    const m = s.slice(i).match(/^\d*\.?\d+(e-?\d+)?%?/i);
+    if (!m) throw new Error("number");
+    i += m[0].length;
+    return m[0].endsWith("%") ? Number(m[0].slice(0, -1)) / 100 : Number(m[0]);
+  }
+  try {
+    if (!s) return null;
+    const v = expr();
+    return i === s.length && Number.isFinite(v) ? v : null;
+  } catch {
+    return null;
+  }
 }

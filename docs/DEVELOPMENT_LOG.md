@@ -2,6 +2,29 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-29 (later): Phases 1–5 built, most of 6–7
+
+**Context:** the owner approved every Phase 0 recommendation and asked for all phases to be built without further questions, and for free reviewer material from GitHub and elsewhere.
+
+**Completed**
+- Phase 1: npm-workspace monorepo; deterministic runner simulation (fixed 60 Hz, seeded chunks, kinematic lanes/jump/slide, AABB collisions, sideswipe, carts, power-ups, revive); Three.js view with original placeholder art, cosmetics and trail; swipe/keyboard/on-screen input; frame-time stats for the TD-004 gate.
+- Phase 2: shared contracts; `@app/questions` (8 answer types, gate fit, time allowances, structural validation, safe expression evaluator); `@app/learning` (ts-fsrs 6, grade mapping, mastery, session builder, session provider, error notebook, stats, study plans); bundled content.
+- Reviewer content: searched GitHub and the web. The only openly licensed Civil Service question set found was Mock Reviewer PH (MIT, 680 questions); it is vendored with its licence and attributed. Free PDF reviewers online are copyrighted and were not bundled; real CSC items are confidential. Added 41 original Math Starter questions.
+- Phase 3: on-device import pipeline (TD-020) for PDF, DOCX, PPTX, text and images, with OCR, outline, chunking, Q&A and answer-key extraction, rule-based generation, validation, dedupe, report and per-chapter retry; AI client + Supabase Edge Function proxy (Claude Opus 5.5, structured outputs, budget cap); Supabase schema with RLS.
+- Phases 4–5: full React app (home, play, run flow, results, practice, flashcards, mistakes, mock exams, reviewers, question editor, source viewer, import, progress, profile, shop, achievements, study plan, assistant).
+- Phase 6–7 parts: MathLive keyboard, PWA service worker, Capacitor Android debug APK (portable JDK 21, TD-024).
+
+**Decisions:** TD-020 to TD-024 (on-device pipeline, TS math checks, local-first storage, bundled content, Android toolchain). TD-019 resolved as all rights reserved.
+
+**Tests:** 60 unit tests, typecheck and 3 Playwright end-to-end tests pass (see TESTING.md).
+
+**Issues / not done**
+- The phone performance gate is not measured (owner's device needed).
+- The AI proxy and the Supabase schema are not deployed (no project or key).
+- Math OCR, accounts/sync, reminders, ghost runs, daily/friend challenges and final art are not built.
+
+**Next steps:** phone gate → Supabase project and AI proxy → accounts and sync → art.
+
 ## 2026-11-29: Phase 0: bootstrap, research, architecture, documentation
 
 **Completed**

@@ -1,6 +1,14 @@
 # Architecture
 
-**Status:** Proposed (2026-11-29). Nothing below is implemented yet. Choices marked *needs approval* are listed in [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md).
+**Status:** Accepted 2026-11-29 and largely built. Differences between this design and what was built are in "As built" below.
+
+## As built (2026-11-29)
+
+- **Document processing runs on the device** in `packages/reviewer` (TypeScript: PDF.js, mammoth, JSZip, Tesseract.js) instead of the Python worker in §4 (TD-020). The pipeline steps, statuses, per-chapter retry and report follow §4.1. There is no queue: processing runs while the import screen is open.
+- **Storage is local-first** in IndexedDB (`apps/client/src/lib/store.ts`). Supabase (§6) exists as `supabase/migrations` with RLS, but sync is not written and nothing is deployed (TD-022).
+- **AI** goes through `LlmClient`; the only adapter is `HttpLlmClient` → `supabase/functions/generate` (Claude, structured JSON output, budget cap). Without it, a rule-based generator runs (TD-020).
+- **Math checks** are TypeScript (TD-021).
+- Package boundaries in §1 are as designed and tested (the game package may import only `@app/contracts` and `three`).
 
 ## 1. The three pillars and how they connect
 

@@ -1,0 +1,7 @@
+{
+  "appId": "com.cedishii.studyrunner",
+  "appName": "Study Runner",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}

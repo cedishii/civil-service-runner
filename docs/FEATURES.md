@@ -2,60 +2,72 @@
 
 Complete feature inventory. Statuses: **Proposed** · **Planned** (approved, scheduled) · **In Progress** · **Implemented** · **Tested** · **Deprecated**.
 
-The owner approved the MVP scope on 2026-11-29, so remaining features are **Planned**. Statuses below are kept current with the code.
+The owner approved the MVP scope on 2026-11-29. Statuses are kept current with the code (last update 2026-11-29).
+
+- **Tested** = covered by automated tests (Vitest unit tests and/or Playwright end-to-end tests) that were run and passed.
+- **Implemented** = in the app and exercised manually or indirectly, without a dedicated test.
+
+Notes on the as-built implementation:
+- F-05: processing runs on the device per chapter with progress; failed chapters can be retried alone (no background queue: TD-020).
+- F-08/F-09: the built-in rule generator works offline; AI generation and blind verification go through the optional proxy (TD-020). The proxy (`supabase/functions/generate`) is written but **not deployed** (no Supabase project or API key yet), so it is untested against the live API.
+- F-14: OCR with Tesseract.js downloads language data on first use (needs internet once).
+- F-15 (math OCR) is not done: scanned formulas come through as plain OCR text.
+- F-53: deterministic numeric checks in TypeScript instead of SymPy (TD-021).
+- F-60: offline mode shows cited passages; written answers need the AI proxy.
+- F-70: accounts and cloud sync wait for a Supabase project (TD-022). Everything works locally without an account.
 
 | ID | Feature | Pillar | MVP | Status | Phase | Requirements |
 |---|---|---|---|---|---|---|
-| F-01 | Reviewers (create, rename, archive, delete) | Reviewer | ✔ | Planned | 2 | FR-1 |
-| F-02 | PDF import (text layer) | Reviewer | ✔ | Planned | 3 | FR-2 |
-| F-03 | DOCX import | Reviewer | ✔ | Planned | 3 | FR-2 |
-| F-04 | Chapter detection + outline | Reviewer | ✔ | Planned | 3 | FR-3 |
-| F-05 | Background processing with per-chapter status and retry | Reviewer | ✔ | Planned | 3 | FR-5 |
-| F-06 | Processing report (unreadable pages listed) | Reviewer | ✔ | Planned | 3 | FR-6 |
-| F-07 | Existing-question extraction (Scenario A) | Reviewer | ✔ | Planned | 3 | FR-4 |
-| F-08 | Question generation from lessons (Scenario B/C) | Reviewer | ✔ | Planned | 3 | FR-4 |
-| F-09 | Validation pipeline | Reviewer | ✔ | Planned | 2–3 | FR-12 |
-| F-10 | Question management (approve, edit, delete, bulk, view source) | Reviewer | ✔ | Planned | 3 | FR-13 |
-| F-11 | Question reporting | Reviewer | ✔ | Planned | 3 | FR-13, NFR-26 |
-| F-12 | Cost/time estimate + generation limits + budgets | Reviewer | ✔ | Planned | 3 | FR-7 |
-| F-13 | PPTX / TXT / Markdown import | Reviewer | | Planned | 6 | FR-2 |
-| F-14 | Scanned PDF and image OCR | Reviewer | | Planned | 6 | FR-2 |
+| F-01 | Reviewers (create, rename, archive, delete) | Reviewer | ✔ | Tested | 2 | FR-1 |
+| F-02 | PDF import (text layer) | Reviewer | ✔ | Tested | 3 | FR-2 |
+| F-03 | DOCX import | Reviewer | ✔ | Tested | 3 | FR-2 |
+| F-04 | Chapter detection + outline | Reviewer | ✔ | Tested | 3 | FR-3 |
+| F-05 | Background processing with per-chapter status and retry | Reviewer | ✔ | Implemented | 3 | FR-5 |
+| F-06 | Processing report (unreadable pages listed) | Reviewer | ✔ | Tested | 3 | FR-6 |
+| F-07 | Existing-question extraction (Scenario A) | Reviewer | ✔ | Tested | 3 | FR-4 |
+| F-08 | Question generation from lessons (Scenario B/C) | Reviewer | ✔ | Tested | 3 | FR-4 |
+| F-09 | Validation pipeline | Reviewer | ✔ | Tested | 2–3 | FR-12 |
+| F-10 | Question management (approve, edit, delete, bulk, view source) | Reviewer | ✔ | Tested | 3 | FR-13 |
+| F-11 | Question reporting | Reviewer | ✔ | Implemented | 3 | FR-13, NFR-26 |
+| F-12 | Cost/time estimate + generation limits + budgets | Reviewer | ✔ | Implemented | 3 | FR-7 |
+| F-13 | PPTX / TXT / Markdown import | Reviewer | | Tested | 6 | FR-2 |
+| F-14 | Scanned PDF and image OCR | Reviewer | | Implemented | 6 | FR-2 |
 | F-15 | Math OCR | Reviewer | | Planned | 6 | — |
-| F-16 | Regeneration with instructions, change type/difficulty | Reviewer | | Planned | 7 | FR-13 |
+| F-16 | Regeneration with instructions, change type/difficulty | Reviewer | | Implemented | 7 | FR-13 |
 | F-20 | Runner core: lanes, jump, slide, obstacles, speed curve | Game | ✔ | Tested | 1 | FR-20 |
 | F-21 | Quills, 2 power-ups (magnet, shield) | Game | ✔ | Tested | 1 | FR-20 |
 | F-22 | Swipe / keyboard / on-screen controls | Game | ✔ | Tested | 1 | FR-21 |
 | F-23 | Pause/resume, game over, revive, high score | Game | ✔ | Tested | 1 | FR-20 |
-| F-24 | Answer gates | Game | ✔ | Planned | 4 | FR-22 |
-| F-25 | Checkpoints (paused question cards) | Game | ✔ | Planned | 4 | FR-22, FR-23 |
-| F-26 | Knowledge doors | Game | ✔ | Planned | 4 | FR-22 |
-| F-27 | Gauntlet sections | Game | ? | Planned | 4/7 | FR-22 |
-| F-28 | Guardian (boss) encounters | Game | ? | Planned | 4/7 | FR-22 |
-| F-29 | Results screen: run score + knowledge report | Game/Learning | ✔ | Planned | 4 | W1 |
-| F-30 | Mock exams (incl. Civil Service Professional/Subprofessional) | Learning | | Planned | 7 | — |
+| F-24 | Answer gates | Game | ✔ | Tested | 4 | FR-22 |
+| F-25 | Checkpoints (paused question cards) | Game | ✔ | Tested | 4 | FR-22, FR-23 |
+| F-26 | Knowledge doors | Game | ✔ | Tested | 4 | FR-22 |
+| F-27 | Gauntlet sections | Game | ? | Tested | 4/7 | FR-22 |
+| F-28 | Guardian (boss) encounters | Game | ? | Tested | 4/7 | FR-22 |
+| F-29 | Results screen: run score + knowledge report | Game/Learning | ✔ | Tested | 4 | W1 |
+| F-30 | Mock exams (incl. Civil Service Professional/Subprofessional) | Learning | | Tested | 7 | — |
 | F-31 | Daily/weekly challenges, survival, revision mode | Game | | Planned | 7+ | — |
 | F-32 | Ghost run | Game | | Planned | 7+ | — |
 | F-33 | Friend challenges | Game | | Planned | later | — |
-| F-34 | Cosmetics shop, characters, trails, environments | Game | | Planned | 7 | — |
-| F-35 | Achievements (game + learning tracks) | Game/Learning | | Planned | 7 | — |
-| F-40 | Answer events + FSRS scheduling | Learning | ✔ | Planned | 5 | FR-30 |
-| F-41 | Topic mastery with coverage + evidence threshold | Learning | ✔ | Planned | 5 | FR-30, FR-32 |
-| F-42 | Session builder (due / weak / new, coverage) | Learning | ✔ | Planned | 4–5 | FR-31 |
-| F-43 | Progress screen | Learning | ✔ | Planned | 5 | FR-32 |
-| F-44 | Error notebook | Learning | ✔ | Planned | 5 | FR-33 |
-| F-45 | Practice mode (cards) | Learning | ✔ | Planned | 2 | FR-34 |
-| F-46 | Study plans | Learning | | Planned | 7 | — |
+| F-34 | Cosmetics shop, characters, trails, environments | Game | | Tested | 7 | — |
+| F-35 | Achievements (game + learning tracks) | Game/Learning | | Implemented | 7 | — |
+| F-40 | Answer events + FSRS scheduling | Learning | ✔ | Tested | 5 | FR-30 |
+| F-41 | Topic mastery with coverage + evidence threshold | Learning | ✔ | Tested | 5 | FR-30, FR-32 |
+| F-42 | Session builder (due / weak / new, coverage) | Learning | ✔ | Tested | 4–5 | FR-31 |
+| F-43 | Progress screen | Learning | ✔ | Tested | 5 | FR-32 |
+| F-44 | Error notebook | Learning | ✔ | Tested | 5 | FR-33 |
+| F-45 | Practice mode (cards) | Learning | ✔ | Tested | 2 | FR-34 |
+| F-46 | Study plans | Learning | | Tested | 7 | — |
 | F-47 | Reminders | Learning | | Planned | 7 | — |
-| F-48 | Flashcards | Learning | | Planned | 7 | — |
-| F-50 | KaTeX math rendering | Questions | ✔ | Planned | 2 | NFR-31 |
-| F-51 | Numeric answer input with tolerance | Questions | ✔ | Planned | 2 | FR-10 |
-| F-52 | MathLive equation input | Questions | | Planned | 6 | — |
-| F-53 | SymPy answer validation | Reviewer | ✔ | Planned | 2–3 | FR-12 |
-| F-60 | AI study assistant (source-cited) | Reviewer | | Planned | 7 | — |
+| F-48 | Flashcards | Learning | | Tested | 7 | — |
+| F-50 | KaTeX math rendering | Questions | ✔ | Tested | 2 | NFR-31 |
+| F-51 | Numeric answer input with tolerance | Questions | ✔ | Tested | 2 | FR-10 |
+| F-52 | MathLive equation input | Questions | | Implemented | 6 | — |
+| F-53 | SymPy answer validation | Reviewer | ✔ | Implemented | 2–3 | FR-12 |
+| F-60 | AI study assistant (source-cited) | Reviewer | | Tested | 7 | — |
 | F-61 | AI companion | Game | | Planned | later | — |
 | F-70 | Accounts (email, Google) + sync | Platform | ✔ | Planned | 2–3 | NFR-11 |
-| F-71 | Document and account deletion | Platform | ✔ | Planned | 3 | NFR-23 |
-| F-72 | Accessibility options (text size, reduced motion, calm mode) | Platform | ✔ | Planned | 4 | NFR-30 |
+| F-71 | Document and account deletion | Platform | ✔ | Implemented | 3 | NFR-23 |
+| F-72 | Accessibility options (text size, reduced motion, calm mode) | Platform | ✔ | Implemented | 4 | NFR-30 |
 
 ## Details of MVP features
 

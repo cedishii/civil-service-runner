@@ -13,7 +13,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-003 | Client: TypeScript + React + Vite, packaged with Capacitor (Android/iOS) and as a PWA | Accepted |
 | TD-004 | Game engine: Three.js in a framework-free package, behind a real-device performance gate; Unity is the fallback | Accepted |
 | TD-005 | Backend: Supabase (Postgres, Auth, Storage, RLS, pgvector, Queues) | Accepted |
-| TD-006 | Document processing in a separate Python worker | Accepted |
+| TD-006 | Document processing in a separate Python worker | Superseded by TD-020 (for the MVP) |
 | TD-007 | AI through a provider-neutral interface; Claude as the default provider | Accepted |
 | TD-008 | Retrieval: pgvector + Postgres full-text (hybrid); embeddings via a swappable provider | Accepted |
 | TD-009 | OCR: local first; Mistral OCR / Mathpix as paid add-ons, off until approved | Accepted |
@@ -27,6 +27,11 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-017 | Art: placeholder primitives first; AI asset pipeline later, no paid tools without approval | Accepted |
 | TD-018 | Testing tools: Vitest, Playwright, pytest, golden document fixtures | Accepted |
 | TD-019 | Licence and visibility: private repo; MIT licence kept for now but flagged | Accepted: all rights reserved |
+| TD-020 | Document pipeline runs on the device in TypeScript (supersedes TD-006 for the MVP) | Accepted |
+| TD-021 | Deterministic math checks in TypeScript; SymPy deferred with the worker (amends TD-012) | Accepted |
+| TD-022 | Local-first storage (IndexedDB); Supabase sync waits for an owner-created project (amends TD-005) | Accepted |
+| TD-023 | Bundled Civil Service content from Mock Reviewer PH (MIT) plus original Math Starter | Accepted |
+| TD-024 | Android builds use Capacitor 8 with a portable JDK 21 | Accepted |
 
 ---
 
@@ -96,7 +101,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 
 ## TD-006: Python document worker
 
-- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
+- **Date:** 2026-11-29 · **Status:** Superseded by TD-020 for the MVP (2026-11-29)
 - **Context:** The best document tools (PyMuPDF, Docling, MinerU, python-docx, python-pptx, SymPy, py-fsrs) are Python. Processing a full book takes minutes and must not run in the app or in a short-lived edge function.
 - **Decision:** `services/worker`: a Python 3.12 process that pulls jobs from the Supabase queue, processes one chapter per job, writes results back, and can be retried per chapter. Hosted on a small container service (Render, Fly.io or Cloud Run; picked at Phase 3 by price). Runs locally in development.
 - **Consequences:** Two languages in the repo (TS + Python). Shared data shapes come from JSON Schemas in `packages/contracts`, which generate both TS types and Pydantic models.
@@ -184,3 +189,34 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Context:** The repo was created private with an MIT licence (the owner's standard bootstrap). MIT lets anyone reuse the code if the repo is ever made public, which may not suit a commercial product.
 - **Options:** (a) keep MIT; (b) switch to "All rights reserved" (proprietary) while the product is commercial; (c) keep the engine packages MIT and the app proprietary.
 - **Recommendation:** (b) while the product direction is commercial; revisit if it becomes open source.
+
+## TD-020: On-device document pipeline in TypeScript
+
+- **Date:** 2026-11-29 · **Status:** Accepted · **Supersedes:** TD-006 for the MVP
+- **Context:** During the build there was no server, no Docker and no AI API key on the development machine, and no Supabase project. A Python worker would have left the import feature unusable on the phone until hosting existed.
+- **Decision:** `packages/reviewer` runs the whole pipeline in the app: PDF.js (PDF text layer), mammoth (DOCX, XML only), JSZip (PPTX slides and notes), Tesseract.js (OCR for images and scanned PDF pages, English + Filipino), outline detection, context-aware chunking, existing-question and answer-key extraction, a rule-based generator (definitions → term questions, cloze, numeric cloze, true/false), deterministic validation and de-duplication. AI generation is optional through `LlmClient` → the `supabase/functions/generate` proxy.
+- **Alternatives:** Python worker (better parsers such as Docling/MinerU, SymPy; needs hosting); server-only pipeline (needs accounts and uploads).
+- **Advantages:** Works offline on the phone today; documents never leave the device unless the owner sets an AI endpoint; one language.
+- **Disadvantages:** Layout, table and formula extraction is weaker than Docling/MinerU; the rule-based generator makes simpler questions than an LLM; very large books are limited by phone memory.
+- **Consequences:** The Python worker remains the upgrade path for heavy documents (Phase 6+). The `LlmClient` interface and question schema are unchanged, so a worker can be added without changing the app.
+
+## TD-021: Deterministic math checks in TypeScript
+
+- **Date:** 2026-11-29 · **Status:** Accepted · **Amends:** TD-012
+- **Decision:** Numeric answers are checked with tolerance and rounding rules and a safe expression evaluator (`evaluateExpression`, no `eval`) that accepts fractions, powers, roots and MathLive output. Bundled math keys are recomputed independently in tests. SymPy symbolic checks move to the future Python worker. KaTeX renders; MathLive is the math keyboard.
+
+## TD-022: Local-first storage
+
+- **Date:** 2026-11-29 · **Status:** Accepted · **Amends:** TD-005
+- **Decision:** All data lives in IndexedDB on the device (reviewers, questions, documents including the original file up to 40 MB for "view source", chunks, answer events, FSRS cards, runs, profile). Export (JSON) and delete-all are in Profile. `supabase/migrations` holds the cloud schema with RLS, ready for sync once the owner creates a Supabase project; sync code is not written yet.
+
+## TD-023: Bundled reviewer content
+
+- **Date:** 2026-11-29 · **Status:** Accepted
+- **Context:** The owner asked for free reviewer material from GitHub and elsewhere. Search found no openly licensed Civil Service datasets except Mock Reviewer PH (github.com/carlodandan/mrph, MIT). Free PDF reviewers online are copyrighted (personal study only). Real CSC exam items are confidential and are not used.
+- **Decision:** Vendor MRPH's 680 questions (9 coverage areas, English and Filipino) under `packages/content/vendor/mrph/` with its MIT licence and source commit, converted to our schema, structurally validated (failures rejected), attributed in the app, and labelled as unofficial practice questions. Add an original 41-question Math Starter set whose numeric keys are independently recomputed in tests.
+
+## TD-024: Android build toolchain
+
+- **Date:** 2026-11-29 · **Status:** Accepted
+- **Decision:** Capacitor 8 requires JDK 21. A portable Temurin JDK 21 lives in `C:\Users\cedri\dev\jdk-21` and is used only for Gradle (`JAVA_HOME` set per build). The system JDK 17 is untouched.

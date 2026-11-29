@@ -1,6 +1,6 @@
 # AI System
 
-**Status:** Proposed (2026-11-29). Nothing is implemented. Provider, models and budget **need the owner's approval** (TD-007, TD-009).
+**Status:** Approved 2026-11-29. **As built:** extraction, chunking, Q&A extraction, the rule-based generator, deterministic validation (checks 1, 2, 3, 7, 8) and dedupe run on the device (`packages/reviewer`, TD-020). AI generation and the blind verifier (checks 4–6) run through `supabase/functions/generate` (Claude Opus 5.5, structured outputs, server-side refusal fallback, monthly budget cap from `MONTHLY_BUDGET_USD`). The function is written but **not deployed**, and the costs in §7 are still estimates. Embeddings and hybrid vector search are not built; the assistant uses on-device keyword (BM25-style) retrieval.
 
 The AI system turns imported material into a **source-grounded, validated question bank**. It runs only in the background worker. It is never called during gameplay and never every time a reviewer opens.
 

@@ -6,7 +6,7 @@ Permanent instructions for working on this repo. Details live in `docs/`; keep t
 
 A mobile-first study game: import any learning material → AI builds a source-cited, validated question bank → practise it in a 3D endless runner and calm practice modes → FSRS-based learning system tracks and schedules. Working name "Civil Service Runner" is temporary (TD-001); Civil Service is only the first demo subject.
 
-**Current state:** Phase 0 done (docs only). **Do not start implementation until the owner approves the decisions in `docs/PLANNING_REPORT.md`.** Check `docs/ROADMAP.md` for the current phase.
+**Current state:** MVP built and tested (2026-11-29); see `docs/ROADMAP.md` for what is done and the owner actions still pending (phone performance test, Supabase project, AI key). Commands: `npm test`, `npm run typecheck`, `npm run build`, `npx playwright test`.
 
 ## Session startup (significant sessions)
 
@@ -20,12 +20,12 @@ For a small isolated task, read only the relevant docs.
 
 ## Architecture rules
 
-- Three independent pillars: `packages/game`, `services/worker` + `packages/questions` (reviewer), `packages/learning`. Shared types only via `packages/contracts`.
+- Three independent pillars: `packages/game`, `packages/reviewer` + `packages/questions` (reviewer; the import pipeline runs on the device, TD-020), `packages/learning`. Shared types only via `packages/contracts`. Bundled content in `packages/content` (keep vendor licences and attribution).
 - `game` imports only `contracts`. It never knows subjects, AI, FSRS or Supabase. Questions reach it through `QuestionProvider`; results leave as `RunResult` / `AnswerEvent`.
 - Nothing about a specific exam or subject is hardcoded; structure comes from documents.
 - No AI or network calls during gameplay (session packs only).
 - AI goes through `LLMClient` / `OcrClient` / `Embedder` interfaces; prompts are versioned files; every generated item records provider, model, prompt version.
-- Math answers are checked deterministically (SymPy), never by an LLM alone.
+- Math answers are checked deterministically (`@app/questions` tolerance rules and `evaluateExpression`; SymPy later with a worker), never by an LLM alone.
 - Only `validated` + approved questions (or validated with the reviewer's opt-in) enter study pools.
 - Game score and academic mastery are always stored and shown separately.
 - Purchases never affect academic results.

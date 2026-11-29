@@ -1,46 +1,48 @@
 # Testing
 
-**Status:** Strategy proposed (2026-11-29). No tests exist yet because no code exists yet.
+Rule: **never report tests as passing unless they were actually run.** Results below are from the runs on 2026-11-29.
 
-Rule: **never report tests as passing unless they were actually run.** Reports quote the command and the result.
+## How to run
 
-## 1. Layers
+```bash
+npm install
+npm test                 # Vitest: all package and client unit tests
+npm run typecheck        # TypeScript strict, all packages
+npm run build            # production web build (apps/client/dist)
+npx playwright install chromium   # once
+npx playwright test      # end-to-end on the production build (vite preview)
+```
 
-| Layer | Tool | What | Where |
-|---|---|---|---|
-| Unit (TS) | Vitest | question checking per type, FSRS rating mapping, mastery maths, session builder rules, economy, contracts | `packages/*/tests` |
-| Game simulation | Vitest (Node, no GPU) | lane changes, jump/slide timings, collisions, seeded track always passable, difficulty curve, encounter director, pause/resume determinism | `packages/game/tests` |
-| Rendering smoke | Playwright (headless Chromium, WebGL via SwiftShader) | canvas starts, no WebGL errors, screenshot comparisons of the start scene | `apps/client/e2e` |
-| UI end-to-end | Playwright | MVP workflow W1 with a mocked backend; practice mode; error notebook | `apps/client/e2e` |
-| Worker unit | pytest | extraction per format, chunking rules, outline building, schema validation, SymPy checks, duplicate detection | `services/worker/tests` |
-| Worker pipeline | pytest + golden fixtures | full pipeline on small documents **we write ourselves**, with recorded AI responses (no live AI calls in CI) | `services/worker/tests/golden` |
-| AI quality (manual, costs money) | script + spreadsheet report | live generation on the golden set; measure validated-rate, verifier agreement, human spot-check accuracy | run only with the owner's OK |
-| Database | pgTAP or SQL tests | RLS: user A can never read user B's rows or files | `supabase/tests` |
-| Performance | real device + Chrome remote debugging / in-app FPS logger | TD-004 gate: frame-time percentiles, memory, cold start | manual, documented results |
-| Regression | all of the above in CI on every push | | GitHub Actions |
+## Latest results (2026-11-29)
 
-## 2. Golden documents
+| Suite | Command | Result |
+|---|---|---|
+| Unit tests (8 files, 60 tests) | `npx vitest run` | **60 passed** |
+| Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
+| End-to-end (3 tests) | `npx playwright test` | **3 passed** |
+| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (7.1 MB) |
+| Phone performance gate (TD-004) | manual on a real phone | **not run yet** (needs the owner's device) |
 
-Small, original test documents with known answers:
+## What is covered
 
-- `lesson_plain.pdf`: two chapters of text, definitions, one table (Scenario B).
-- `reviewer_existing.docx`: numbered MCQs with an answer key at the end (Scenario A).
-- `mixed.pdf`: lesson + examples + exercises + answer key (Scenario C).
-- `math_basic.pdf`: fractions, exponents, quadratic equations, a probability word problem.
-- `scanned_page.pdf`: a page image without a text layer (expects an "unreadable / OCR needed" report until Phase 6).
-- `broken.pdf`, `encrypted.pdf`, `wrong_extension.docx`: must be rejected cleanly.
+| Area | Where | Highlights |
+|---|---|---|
+| Game simulation | `packages/game/tests` | determinism by seed; lane change timing; jump over low / slide under high / crash into walls; input buffering; shield; **autopilot survives 1.5 km on 25 seeds** (track fairness); gates slow time and are answered by lane; checkpoints pause; wrong answers don't end runs; pause/resume; revive once; package import boundaries |
+| Questions | `packages/questions/tests` | number parsing (fractions, percent, pesos); answer checking per type incl. typo tolerance and rounding; time allowances; gate choice reduction; structural validation; pool gating; safe expression evaluator |
+| Learning | `packages/learning/tests` | FSRS grade mapping and guess caps; scheduling and decay; mastery evidence threshold; session builder (weak first, coverage, 40% cap, interleaving, new users); session provider (gate fit, mistakes return); error notebook; streak with freeze day; study plan realism |
+| Content | `packages/content/tests` | 680 community questions load with attribution, cover all 9 areas, every key is a real choice, <2% fail structure (rejected); **every Math Starter key recomputed independently** |
+| Document pipeline | `packages/reviewer/tests` | golden fixtures generated in the test (pdf-lib, docx, JSZip): type sniffing; empty/broken/old-format rejection; **Scenario B** lesson PDF → chapters, page-correct sources, correct term keys, nothing auto-approved; **Scenario A** DOCX reviewer → word-for-word extraction, inline answers + answer key; PPTX slides; Markdown; classification; inline options and `1-B` keys; English and Filipino definitions; AI client path with blind verification lowering confidence on disagreement; fallback when AI fails |
+| Rich text | `apps/client/tests` | multiplication asterisks survive, emphasis, HTML escaped, KaTeX renders |
+| End-to-end | `apps/client/e2e` | home and bundled reviewers; a run reaches answer gates (screenshot) and checkpoints and records answers; results knowledge report; practice 10; progress; **import PDF → report → approve → view source page → practise**; mock exam, flashcards, assistant, study plan, profile, shop open without runtime errors |
 
-Each has an `expected.json`: outline, number of extracted questions, required source pages, pages expected to be flagged.
+## Not covered yet / known limits
 
-## 3. AI output tests
+- Real-device performance and touch feel (manual, owner).
+- The AI proxy against the live Anthropic API (not deployed; the client side is tested with fakes).
+- Scanned-PDF OCR in an automated test (Tesseract.js needs to download language data).
+- Supabase migrations have not been applied to a database (no project yet).
+- Large books (hundreds of pages) on low-memory phones: not measured.
 
-- Recorded responses (fixtures) make the pipeline deterministic in CI.
-- Validators are tested with hand-made bad questions: two correct answers, a wrong key, an unsupported fact, a wrong calculation, an explanation contradicting the key, near-duplicates. Each must be caught by the intended check.
+## Known bugs
 
-## 4. Game feel checklist (manual, each Phase 1/4 build)
-
-Lane change feels instant; no missed swipes; jump/slide readable; no unfair obstacle combos in 20 runs; question text readable on a 360-px screen; slow-motion transition not nauseating; pause/resume exact.
-
-## 5. Known bugs
-
-None yet (no code).
+None open. Bugs found and fixed during the build: unfair cart/wall combination across chunks; mirrored lane direction on screen; Unicode minus collapsing distinct choices; topic cap impossible with two topics; paragraph merging of numbered questions (regex `\b` after punctuation); inline options not counted; Markdown italics eating `*` multiplication.

@@ -198,6 +198,17 @@ How to read this file:
 
 ---
 
+## 4.9 Free reviewer material (searched 2026-11-29 at the owner's request)
+
+| Source | Licence | Used? |
+|---|---|---|
+| Mock Reviewer PH, github.com/carlodandan/mrph: 680 CSE practice questions in JSON with explanations, 9 areas, some in Filipino | **MIT** | **Yes**, vendored with licence and attribution (TD-023) |
+| TeachPinas, TechPilipinas, FilipiKnow, Scribd/SlideShare "complete reviewers" (PDF/DOCX with answer keys) | copyrighted / "free for personal study", no open licence | No (users can import their own copies for personal study) |
+| CSC official sample items | none published as a dataset; actual exam items are confidential | No |
+| Philippine laws (Constitution, RA 6713) | government works: no copyright (RA 8293 §176); profit use may need agency approval | Possible future source material for generated questions |
+
+Sources: https://github.com/carlodandan/mrph · https://www.teachpinas.com/civil-service-exam-cse-reviewers-with-answer-keys · https://techpilipinas.com/civil-service-exam-reviewer · https://filipiknow.net/civil-service-reviewer/ · https://www.wipo.int/wipolex/en/legislation/details/18399 · https://ndvlaw.com/does-copyright-subsist-in-works-of-the-government/
+
 ## 5. Sources
 
 Competitors

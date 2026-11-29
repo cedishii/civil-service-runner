@@ -128,3 +128,17 @@ describe("structural validation", () => {
     expect(isActive(base({ validationStatus: "failed_validation" }), true)).toBe(false);
   });
 });
+
+import { evaluateExpression } from "../src";
+describe("evaluateExpression", () => {
+  it("handles math-keyboard output safely", () => {
+    expect(evaluateExpression("(1)/(4)")).toBe(0.25);
+    expect(evaluateExpression("2^3*2^4")).toBe(128);
+    expect(evaluateExpression("sqrt(81+144)")).toBe(15);
+    expect(evaluateExpression("2(3+4)")).toBe(14);
+    expect(evaluateExpression("-1/2")).toBe(-0.5);
+    expect(evaluateExpression("8+4*3^2-6/2")).toBe(41);
+    expect(evaluateExpression("alert(1)")).toBeNull();
+    expect(evaluateExpression("1+")).toBeNull();
+  });
+});

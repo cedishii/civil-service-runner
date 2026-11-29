@@ -7,5 +7,12 @@
     "dev": "vite",
     "build": "tsc -p ../../tsconfig.json --noEmit && vite build",
     "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
   }
 }
