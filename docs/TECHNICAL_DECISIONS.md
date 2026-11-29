@@ -4,29 +4,29 @@ Each important decision gets one entry. Decisions are never silently replaced. T
 
 Statuses: **Proposed** (waiting for the owner's approval) · **Accepted** · **Superseded** · **Rejected**.
 
-As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting for approval**. Nothing has been implemented.
+On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Accepted**, and TD-019 was resolved as all-rights-reserved.
 
 | ID | Decision | Status |
 |---|---|---|
 | TD-001 | Working name is temporary and not an architectural dependency | Accepted |
-| TD-002 | Monorepo with independent packages per pillar | Proposed |
-| TD-003 | Client: TypeScript + React + Vite, packaged with Capacitor (Android/iOS) and as a PWA | **Proposed, needs approval** |
-| TD-004 | Game engine: Three.js in a framework-free package, behind a real-device performance gate; Unity is the fallback | **Proposed, needs approval** |
-| TD-005 | Backend: Supabase (Postgres, Auth, Storage, RLS, pgvector, Queues) | **Proposed, needs approval** |
-| TD-006 | Document processing in a separate Python worker | Proposed |
-| TD-007 | AI through a provider-neutral interface; Claude as the default provider | **Proposed, needs approval (provider, models, budget)** |
-| TD-008 | Retrieval: pgvector + Postgres full-text (hybrid); embeddings via a swappable provider | Proposed |
-| TD-009 | OCR: local first; Mistral OCR / Mathpix as paid add-ons, off until approved | **Proposed, needs approval before any paid use** |
-| TD-010 | Spaced repetition: FSRS (`ts-fsrs`) per question | Proposed |
-| TD-011 | Topic mastery from FSRS recall estimates plus an evidence threshold | Proposed |
-| TD-012 | Math: LaTeX as stored form, KaTeX to render, MathLive to input, SymPy to validate | Proposed |
+| TD-002 | Monorepo with independent packages per pillar | Accepted |
+| TD-003 | Client: TypeScript + React + Vite, packaged with Capacitor (Android/iOS) and as a PWA | Accepted |
+| TD-004 | Game engine: Three.js in a framework-free package, behind a real-device performance gate; Unity is the fallback | Accepted |
+| TD-005 | Backend: Supabase (Postgres, Auth, Storage, RLS, pgvector, Queues) | Accepted |
+| TD-006 | Document processing in a separate Python worker | Accepted |
+| TD-007 | AI through a provider-neutral interface; Claude as the default provider | Accepted |
+| TD-008 | Retrieval: pgvector + Postgres full-text (hybrid); embeddings via a swappable provider | Accepted |
+| TD-009 | OCR: local first; Mistral OCR / Mathpix as paid add-ons, off until approved | Accepted |
+| TD-010 | Spaced repetition: FSRS (`ts-fsrs`) per question | Accepted |
+| TD-011 | Topic mastery from FSRS recall estimates plus an evidence threshold | Accepted |
+| TD-012 | Math: LaTeX as stored form, KaTeX to render, MathLive to input, SymPy to validate | Accepted |
 | TD-013 | Question pool gating by validation and approval status | Accepted (from the product spec) |
-| TD-014 | Runner movement: custom kinematic lane controller, fixed timestep, seeded RNG, no physics engine | Proposed |
-| TD-015 | Wrong answers never end a run; collisions do | Proposed |
-| TD-016 | Offline-first play: no AI calls during gameplay | Proposed |
-| TD-017 | Art: placeholder primitives first; AI asset pipeline later, no paid tools without approval | Proposed |
-| TD-018 | Testing tools: Vitest, Playwright, pytest, golden document fixtures | Proposed |
-| TD-019 | Licence and visibility: private repo; MIT licence kept for now but flagged | **Needs owner decision** |
+| TD-014 | Runner movement: custom kinematic lane controller, fixed timestep, seeded RNG, no physics engine | Accepted |
+| TD-015 | Wrong answers never end a run; collisions do | Accepted |
+| TD-016 | Offline-first play: no AI calls during gameplay | Accepted |
+| TD-017 | Art: placeholder primitives first; AI asset pipeline later, no paid tools without approval | Accepted |
+| TD-018 | Testing tools: Vitest, Playwright, pytest, golden document fixtures | Accepted |
+| TD-019 | Licence and visibility: private repo; MIT licence kept for now but flagged | Accepted: all rights reserved |
 
 ---
 
@@ -39,7 +39,7 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-002: Monorepo with one package per pillar
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** The spec requires the game engine, reviewer engine and learning system to be independent and separately maintainable.
 - **Decision:** One git repo, pnpm workspaces:
   ```
@@ -58,7 +58,7 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-003: Client stack
 
-- **Date:** 2026-11-29 · **Status:** Proposed, needs approval
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** The app is half game and half serious study tool: document library, question editor, math rendering and input, analytics, AI assistant chat. It must be mobile-first, and the owner already works in TypeScript/React (portfolio) and Flutter (Project 1000).
 - **Decision:** TypeScript + React + Vite for the app shell. **Capacitor** packages it for Android and iOS; the same build ships as a PWA for the web and for quick testing.
 - **Alternatives considered:**
@@ -71,7 +71,7 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-004: Game engine and performance gate
 
-- **Date:** 2026-11-29 · **Status:** Proposed, needs approval
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** The runner must feel like a real mobile game. The art direction is stylized, low-poly 3D, which is a modest rendering load. Research found production Three.js runners exist, but also reports of lower WebGL FPS inside Android WebViews than in Chrome.
 - **Decision:** Build the runner with **Three.js** in `packages/game`, framework-free (plain TypeScript classes, no React inside the game loop). React only mounts the canvas and the overlay UI.
   **Phase 1 exit gate (must be measured, not assumed):**
@@ -86,7 +86,7 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-005: Backend
 
-- **Date:** 2026-11-29 · **Status:** Proposed, needs approval
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** Needs auth, per-user private storage, a relational question bank, vector search, background job queues and sync. The owner has used Supabase before (bir-einvoice web version).
 - **Decision:** **Supabase**: Postgres (question bank, progress), Auth, Storage (private buckets, signed URLs), Row Level Security on every table, `pgvector` for embeddings, Supabase Queues (`pgmq`) for processing jobs, Edge Functions for small server endpoints.
 - **Alternatives:** Firebase (NoSQL fits relational question data poorly); self-hosted Postgres + custom API (more ops work); Convex/Neon (fine, but less integrated auth + storage + queues).
@@ -96,14 +96,14 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-006: Python document worker
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** The best document tools (PyMuPDF, Docling, MinerU, python-docx, python-pptx, SymPy, py-fsrs) are Python. Processing a full book takes minutes and must not run in the app or in a short-lived edge function.
 - **Decision:** `services/worker`: a Python 3.12 process that pulls jobs from the Supabase queue, processes one chapter per job, writes results back, and can be retried per chapter. Hosted on a small container service (Render, Fly.io or Cloud Run; picked at Phase 3 by price). Runs locally in development.
 - **Consequences:** Two languages in the repo (TS + Python). Shared data shapes come from JSON Schemas in `packages/contracts`, which generate both TS types and Pydantic models.
 
 ## TD-007: AI provider interface and default provider
 
-- **Date:** 2026-11-29 · **Status:** Proposed, needs approval
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** The spec requires replaceable providers. Different pipeline steps have different needs: structure detection, generation, validation, explanations, chat.
 - **Decision:**
   - The worker talks to models only through an internal interface `LLMClient` with typed methods (`outline`, `extractConcepts`, `generateQuestions`, `verifyQuestion`, `explain`, `chat`). Each method takes JSON Schemas and returns validated objects. Provider adapters live in `services/worker/ai/providers/`.
@@ -118,12 +118,12 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-008: Retrieval
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Chunks are stored with their full section path and page range. Retrieval is **hybrid**: pgvector similarity + Postgres full-text (`tsvector`) with rank fusion. It is filtered by reviewer and by chapter when known. Exact facts, numbers and formulas are validated against the **source text and deterministic code**, never only by vector similarity (spec 5.3). Embeddings come from a swappable provider; default proposal OpenAI `text-embedding-3-small` ($0.02/M tokens, batch $0.01) because Claude has no embeddings endpoint. A local open model is an alternative if we want zero cost.
 
 ## TD-009: OCR strategy
 
-- **Date:** 2026-11-29 · **Status:** Proposed, needs approval before any paid use
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Per page:
   1. Use the PDF text layer when it exists and is clean (PyMuPDF).
   2. Otherwise use local layout/OCR (Docling; MinerU for formula-heavy pages).
@@ -132,18 +132,18 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-010: Spaced repetition
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** FSRS via the official `ts-fsrs` library (FSRS-6, MIT). Each (user, question) pair has an FSRS card. Every answer from any mode (runner, practice, flashcards, mock exam) becomes a review log entry with a rating derived from correctness, time taken and hints used (mapping in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md)). The scheduler runs on the device (offline), and logs sync to the server. FSRS parameters use defaults until a user has enough history, then they are optimised per user.
 - **Alternatives:** SM-2 (simpler, measurably worse); custom algorithm (no reason to).
 
 ## TD-011: Topic mastery
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Mastery of a topic = the average **predicted recall today** (FSRS retrievability) over the topic's questions the user has seen, weighted by difficulty, with **coverage** (share of the topic's questions seen) shown next to it. A topic shows "Not enough data" until at least 5 attempts on at least 3 different questions, so one answer never decides mastery. Item difficulty starts from the generator's estimate and is calibrated later with an Elo-style update across all users of shared question sets (post-MVP).
 
 ## TD-012: Math
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Math content is stored as **LaTeX**, plus MathJSON where we can compute it. **KaTeX** renders it, server-side where possible. **MathLive** is the input field, with a mobile virtual keyboard, for equation and fraction answers. **SymPy** in the worker checks numeric and symbolic answers: it re-computes the key, checks units and rounding, and checks algebraic equivalence. MathJax is the fallback renderer for LaTeX that KaTeX does not support.
 
 ## TD-013: Question pool gating
@@ -153,34 +153,34 @@ As of 2026-11-29, Phase 0 is complete and **every Proposed decision is waiting f
 
 ## TD-014: Runner movement model
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** No physics engine. A kinematic controller with three lanes, timed lane-change curves, a parabolic jump and a timed slide with a smaller hitbox. Collision uses axis-aligned boxes. Simulation runs at a **fixed 60 Hz timestep**, and rendering interpolates. The world is generated from **seeded random chunks**, so a run can be replayed exactly (needed for tests, ghost runs and fair challenges).
 - **Advantages:** Deterministic, tiny, fully unit-testable without a GPU.
 
 ## TD-015: Wrong answers do not end a run
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Context:** Academic knowledge and game skill must be measured separately (spec 3.3). Ending a run on a wrong answer would make people afraid to answer and mixes the two measures.
 - **Decision:** Hitting obstacles ends runs. A wrong answer costs a **shield** or coins and shows the explanation; a correct answer gives coins, XP and short boosts. Academic results are recorded in the learning system no matter how the run ends.
 
 ## TD-016: Offline-first gameplay
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Before a run starts, the learning package picks a **session pack** (questions plus explanations plus rendered math) from the local cache. During the run no network or AI call happens. Results queue locally and sync later. The device database is SQLite (Capacitor) or IndexedDB (web).
 
 ## TD-017: Art pipeline
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Phase 1 uses primitives and free CC0 low-poly packs (e.g. Kenney, Quaternius; licence checked per pack). Later: generated meshes (Tripo for characters, because of its auto-rigging; Meshy for props) → Blender cleanup (retopology, decimation, atlas UVs, GLB) → Mixamo for humanoid rigs and animations. Higgsfield only for concept art, marketing images and video, because it produces no 3D. Every asset is recorded in `assets/ASSET_LOG.md` with its source, licence and the human edits made, which matters for copyright. **No subscriptions or paid credits without the owner's approval.**
 
 ## TD-018: Testing tools
 
-- **Date:** 2026-11-29 · **Status:** Proposed
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29)
 - **Decision:** Vitest (TS units, including the headless game simulation), Playwright (web end-to-end, screenshots), pytest (worker), golden document fixtures in `services/worker/tests/fixtures/` (small PDFs/DOCX we write ourselves, with known expected outlines and questions). Details in [TESTING.md](TESTING.md).
 
 ## TD-019: Licence and visibility
 
-- **Date:** 2026-11-29 · **Status:** Needs owner decision
+- **Date:** 2026-11-29 · **Status:** Accepted (owner, 2026-11-29): option (b), all rights reserved
 - **Context:** The repo was created private with an MIT licence (the owner's standard bootstrap). MIT lets anyone reuse the code if the repo is ever made public, which may not suit a commercial product.
 - **Options:** (a) keep MIT; (b) switch to "All rights reserved" (proprietary) while the product is commercial; (c) keep the engine packages MIT and the app proprietary.
 - **Recommendation:** (b) while the product direction is commercial; revisit if it becomes open source.

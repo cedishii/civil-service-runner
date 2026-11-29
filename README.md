@@ -20,4 +20,4 @@ TypeScript, React, Vite, Three.js and Capacitor on the client; Supabase (Postgre
 
 Not applicable yet. Setup instructions arrive with Phase 1.
 
-License: MIT
+License: All rights reserved (see LICENSE).

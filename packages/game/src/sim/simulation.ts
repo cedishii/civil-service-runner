@@ -1,0 +1,593 @@
+import type {
+  AnswerEvent,
+  AnswerFeedback,
+  AnswerInput,
+  Choice,
+  EncounterKind,
+  GameQuestion,
+  QuestionProvider,
+  RunResult,
+} from "@app/contracts";
+import {
+  GATE_PROMPT_DISTANCE,
+  INPUT_BUFFER_SEC,
+  INVULNERABLE_SEC,
+  JUMP_HEIGHT,
+  JUMP_SEC,
+  LANE_CHANGE_SEC,
+  LANE_WIDTH,
+  MAGNET_RANGE,
+  MAX_GATE_TIME_SCALE,
+  MIN_TIME_SCALE,
+  PLAYER_HALF_DEPTH,
+  PLAYER_HALF_WIDTH,
+  PLAYER_HEIGHT,
+  PLAYER_SLIDE_HEIGHT,
+  POWERUP_SEC,
+  REVIVE_COST,
+  SLIDE_SEC,
+  STUMBLE_SEC,
+  STUMBLE_SPEED_FACTOR,
+  TICK,
+  laneX,
+  speedAt,
+  tierAt,
+} from "./constants";
+import { Rng } from "./rng";
+import { OBSTACLE_BOUNDS, OBSTACLE_HALF_DEPTH, TrackGenerator, type Entity, type ObstacleKind } from "./track";
+
+export type Intent = "left" | "right" | "jump" | "slide";
+export type SimState = "running" | "question" | "feedback" | "paused" | "crashed" | "over";
+
+export interface Encounter {
+  id: number;
+  kind: EncounterKind;
+  z: number;
+  /** Gate encounters: one question with a choice per lane (null = no answer in that lane). */
+  question: GameQuestion | null;
+  choicesByLane: (Choice | null)[];
+  doorLane?: number;
+  resolved: boolean;
+  shown: boolean;
+  shownAtReal?: number;
+  guardian?: { asked: number; correct: number; total: number; needed: number };
+  feedback?: AnswerFeedback;
+}
+
+export type SimEvent =
+  | { type: "quill"; amount: number }
+  | { type: "powerup"; kind: "magnet" | "shield" | "double" }
+  | { type: "shieldUsed"; reason: "crash" | "wrong" }
+  | { type: "sideswipe" }
+  | { type: "crash" }
+  | { type: "gateShown"; encounter: Encounter }
+  | { type: "gateResolved"; encounter: Encounter; correct: boolean; feedback: AnswerFeedback }
+  | { type: "questionShown"; encounter: Encounter; question: GameQuestion }
+  | { type: "answered"; encounter: Encounter; correct: boolean; feedback: AnswerFeedback }
+  | { type: "guardianResult"; defeated: boolean; correct: number; total: number }
+  | { type: "over"; result: RunResult };
+
+export interface SimOptions {
+  seed: string;
+  provider: QuestionProvider;
+  runId?: string;
+  /** Distance between encounters; null disables questions (pure runner). */
+  encounterSpacing?: [number, number] | null;
+  calmMode?: boolean; // every question becomes a checkpoint
+  startQuills?: number; // wallet balance available for revive
+  now?: () => number; // ms clock, injectable for tests
+}
+
+const HORIZON = 160;
+const CART_WAKE_DISTANCE = 25;
+
+export class RunSimulation {
+  readonly seed: string;
+  readonly runId: string;
+  state: SimState = "running";
+  private resumeState: SimState = "running";
+
+  // player
+  lane = 1;
+  x = 0;
+  private laneFromX = 0;
+  private laneT = 1; // 0..1 progress of lane change
+  y = 0;
+  private jumpT = -1; // seconds into jump, -1 = grounded
+  private slideT = -1;
+  private buffered: { intent: Intent; age: number } | null = null;
+  z = 0;
+  speed = speedAt(0);
+  timeScale = 1;
+
+  // economy
+  quills = 0;
+  multiplier = 1;
+  shield = false;
+  magnetT = 0;
+  doubleT = 0;
+  private stumbleT = 0;
+  private invulnT = 0;
+  collisions = 0;
+  revived = false;
+  guardiansDefeated = 0;
+  private walletForRevive: number;
+
+  // world
+  entities: Entity[] = [];
+  encounters: Encounter[] = [];
+  activeQuestion: { encounter: Encounter; question: GameQuestion; shownAtReal: number } | null = null;
+
+  private track: TrackGenerator;
+  private rng: Rng;
+  private provider: QuestionProvider;
+  private nextEncounterZ: number;
+  private spacing: [number, number] | null;
+  private calmMode: boolean;
+  private encounterCount = 0;
+  private lastGauntletZ = 0;
+  private lastGuardianZ = 0;
+  private accumulator = 0;
+  private realTime = 0; // seconds of real (unscaled) running time
+  private now: () => number;
+  private startedAt: number;
+  private answers: AnswerEvent[] = [];
+  private listeners: ((e: SimEvent) => void)[] = [];
+
+  constructor(opts: SimOptions) {
+    this.seed = opts.seed;
+    this.runId = opts.runId ?? `run-${opts.seed}`;
+    this.provider = opts.provider;
+    this.track = new TrackGenerator(opts.seed);
+    this.rng = new Rng(opts.seed + ":director");
+    this.spacing = opts.encounterSpacing === undefined ? [220, 320] : opts.encounterSpacing;
+    this.calmMode = opts.calmMode ?? false;
+    this.walletForRevive = opts.startQuills ?? 0;
+    this.now = opts.now ?? (() => Date.now());
+    this.startedAt = this.now();
+    this.nextEncounterZ = 150;
+    this.fillTrack();
+  }
+
+  on(listener: (e: SimEvent) => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+  private emit(e: SimEvent) {
+    for (const l of this.listeners) l(e);
+  }
+
+  // ---------- public controls ----------
+
+  input(intent: Intent) {
+    if (this.state !== "running") return;
+    if (!this.tryApply(intent)) this.buffered = { intent, age: 0 };
+  }
+
+  pause() {
+    if (this.state === "running" || this.state === "question" || this.state === "feedback") {
+      this.resumeState = this.state;
+      this.state = "paused";
+    }
+  }
+  resume() {
+    if (this.state === "paused") this.state = this.resumeState;
+  }
+
+  canRevive(): boolean {
+    return this.state === "crashed" && !this.revived && this.walletForRevive + this.quills >= REVIVE_COST;
+  }
+
+  /** Revive once per run for quills. Clears nearby obstacles. */
+  revive(): boolean {
+    if (!this.canRevive()) return false;
+    this.revived = true;
+    // pay from run quills first, then wallet
+    const fromRun = Math.min(this.quills, REVIVE_COST);
+    this.quills -= fromRun;
+    this.walletSpent = REVIVE_COST - fromRun;
+    this.walletForRevive -= this.walletSpent;
+    this.entities = this.entities.filter((e) => !(isObstacle(e.kind) && e.z < this.z + 40));
+    this.invulnT = INVULNERABLE_SEC * 2;
+    this.state = "running";
+    return true;
+  }
+
+  /** Quills taken from the wallet (not from this run) by a revive; the app deducts this. */
+  walletSpent = 0;
+
+  endRun(): RunResult {
+    const result = this.result();
+    if (this.state !== "over") {
+      this.state = "over";
+      this.emit({ type: "over", result });
+    }
+    return result;
+  }
+
+  /** Answer the active checkpoint/door/guardian question. */
+  submitAnswer(input: AnswerInput): AnswerFeedback | null {
+    const active = this.activeQuestion;
+    if (this.state !== "question" || !active) return null;
+    const responseMs = Math.round(this.now() - active.shownAtReal);
+    const feedback = active.question.check(input, responseMs);
+    this.record(active.question, active.encounter.kind, input, feedback.correct, responseMs);
+    this.applyOutcome(feedback.correct, active.encounter.kind);
+    const g = active.encounter.guardian;
+    if (g) {
+      g.asked++;
+      if (feedback.correct) g.correct++;
+    }
+    active.encounter.feedback = feedback;
+    this.state = "feedback";
+    this.emit({ type: "answered", encounter: active.encounter, correct: feedback.correct, feedback });
+    return feedback;
+  }
+
+  /** After the feedback card, continue the run (or the next guardian question). */
+  continueRun() {
+    if (this.state !== "feedback" || !this.activeQuestion) return;
+    const enc = this.activeQuestion.encounter;
+    const g = enc.guardian;
+    if (g && g.asked < g.total && g.correct + (g.total - g.asked) >= g.needed) {
+      if (this.askQuestion(enc, false)) return;
+    }
+    if (g) {
+      const defeated = g.correct >= g.needed;
+      if (defeated) {
+        this.guardiansDefeated++;
+        this.addQuills(50);
+      }
+      this.emit({ type: "guardianResult", defeated, correct: g.correct, total: g.asked });
+    }
+    enc.resolved = true;
+    this.activeQuestion = null;
+    this.state = "running";
+  }
+
+  // ---------- stepping ----------
+
+  /** Advance by real elapsed seconds (fixed internal timestep). */
+  update(realDt: number) {
+    this.accumulator += Math.min(realDt, 0.25);
+    while (this.accumulator >= TICK) {
+      this.accumulator -= TICK;
+      this.tick();
+    }
+  }
+
+  /** Interpolation alpha for rendering between ticks. */
+  get alpha(): number {
+    return this.accumulator / TICK;
+  }
+
+  tick() {
+    if (this.state !== "running") return;
+    this.realTime += TICK;
+    const dt = TICK * this.timeScale;
+
+    // timers
+    if (this.buffered) {
+      this.buffered.age += TICK;
+      if (this.tryApply(this.buffered.intent)) this.buffered = null;
+      else if (this.buffered.age > INPUT_BUFFER_SEC) this.buffered = null;
+    }
+    this.stumbleT = Math.max(0, this.stumbleT - dt);
+    this.invulnT = Math.max(0, this.invulnT - dt);
+    this.magnetT = Math.max(0, this.magnetT - dt);
+    this.doubleT = Math.max(0, this.doubleT - dt);
+
+    // lane interpolation
+    if (this.laneT < 1) {
+      this.laneT = Math.min(1, this.laneT + dt / LANE_CHANGE_SEC);
+      const t = easeOut(this.laneT);
+      this.x = this.laneFromX + (laneX(this.lane) - this.laneFromX) * t;
+    } else this.x = laneX(this.lane);
+
+    // jump / slide
+    if (this.jumpT >= 0) {
+      this.jumpT += dt;
+      const p = this.jumpT / JUMP_SEC;
+      if (p >= 1) {
+        this.jumpT = -1;
+        this.y = 0;
+      } else this.y = 4 * JUMP_HEIGHT * p * (1 - p);
+    }
+    if (this.slideT >= 0) {
+      this.slideT += dt;
+      if (this.slideT >= SLIDE_SEC) this.slideT = -1;
+    }
+
+    // forward motion
+    this.speed = speedAt(this.z) * (this.stumbleT > 0 ? STUMBLE_SPEED_FACTOR : 1);
+    this.z += this.speed * dt;
+    // carts only start rolling when close, so they stay inside their own chunk
+    for (const e of this.entities) if (e.vz && e.z - this.z < CART_WAKE_DISTANCE) e.z += e.vz * dt;
+
+    this.updateEncounters();
+    this.collide();
+    this.fillTrack();
+    this.entities = this.entities.filter((e) => e.z > this.z - 12 && !e.collected);
+  }
+
+  // ---------- internals ----------
+
+  private tryApply(intent: Intent): boolean {
+    switch (intent) {
+      case "left":
+      case "right": {
+        const target = this.lane + (intent === "left" ? -1 : 1);
+        if (target < 0 || target > 2) return true; // ignore, don't buffer
+        this.laneFromX = this.x;
+        this.lane = target;
+        this.laneT = 0;
+        return true;
+      }
+      case "jump":
+        if (this.jumpT >= 0) return false;
+        this.slideT = -1;
+        this.jumpT = 0;
+        return true;
+      case "slide":
+        if (this.jumpT >= 0) {
+          // fast drop: end the jump early, then slide
+          this.jumpT = -1;
+          this.y = 0;
+        }
+        this.slideT = 0;
+        return true;
+    }
+  }
+
+  get sliding(): boolean {
+    return this.slideT >= 0;
+  }
+  get jumping(): boolean {
+    return this.jumpT >= 0;
+  }
+
+  private collide() {
+    const height = this.sliding ? PLAYER_SLIDE_HEIGHT : PLAYER_HEIGHT;
+    const pBottom = this.y;
+    const pTop = this.y + height;
+    for (const e of this.entities) {
+      if (e.collected) continue;
+      const dz = Math.abs(e.z - this.z);
+      if (isPickup(e.kind)) {
+        const reach = e.kind === "quill" && this.magnetT > 0 ? MAGNET_RANGE : 0;
+        const laneOk = reach > 0 ? true : Math.abs(laneX(e.lane) - this.x) < 1.0;
+        const yOk = reach > 0 || e.y === undefined || Math.abs((e.y ?? 0) - (pBottom + 0.6)) < 1.4;
+        if (dz < 0.9 + reach && laneOk && yOk) this.collect(e);
+        continue;
+      }
+      if (!isObstacle(e.kind)) continue;
+      const kind = e.kind as ObstacleKind;
+      if (dz > OBSTACLE_HALF_DEPTH[kind] + PLAYER_HALF_DEPTH) continue;
+      const dx = Math.abs(laneX(e.lane) - this.x);
+      if (dx > 0.9 + PLAYER_HALF_WIDTH) continue;
+      const [bottom, top] = OBSTACLE_BOUNDS[kind];
+      if (!(pBottom < top && pTop > bottom)) continue;
+      if (this.invulnT > 0) continue;
+      if (dx > 0.9) {
+        // clipped the side while changing lanes: bounce back and stumble
+        const back = 1 - Math.round(this.laneFromX / LANE_WIDTH);
+        this.laneFromX = this.x;
+        this.lane = Math.max(0, Math.min(2, back));
+        this.laneT = 0;
+        this.stumbleT = STUMBLE_SEC;
+        this.invulnT = 0.4;
+        this.emit({ type: "sideswipe" });
+        continue;
+      }
+      this.collisions++;
+      if (this.shield) {
+        this.shield = false;
+        this.invulnT = INVULNERABLE_SEC;
+        e.collected = true;
+        this.emit({ type: "shieldUsed", reason: "crash" });
+        continue;
+      }
+      this.state = "crashed";
+      this.emit({ type: "crash" });
+      return;
+    }
+  }
+
+  private collect(e: Entity) {
+    e.collected = true;
+    if (e.kind === "quill") this.addQuills(1);
+    else if (e.kind === "magnet") {
+      this.magnetT = POWERUP_SEC;
+      this.emit({ type: "powerup", kind: "magnet" });
+    } else if (e.kind === "double") {
+      this.doubleT = POWERUP_SEC;
+      this.emit({ type: "powerup", kind: "double" });
+    } else if (e.kind === "shield") {
+      this.shield = true;
+      this.emit({ type: "powerup", kind: "shield" });
+    }
+  }
+
+  private addQuills(base: number) {
+    const amount = base * this.multiplier * (this.doubleT > 0 ? 2 : 1);
+    this.quills += amount;
+    this.emit({ type: "quill", amount });
+  }
+
+  private applyOutcome(correct: boolean, kind: EncounterKind) {
+    if (correct) {
+      this.addQuills(kind === "door" ? 25 : 10);
+      this.multiplier = Math.min(5, this.multiplier + 1);
+    } else if (this.shield) {
+      this.shield = false;
+      this.emit({ type: "shieldUsed", reason: "wrong" });
+    } else {
+      this.multiplier = 1;
+      this.stumbleT = kind === "gate" || kind === "gauntlet" ? STUMBLE_SEC : 0;
+    }
+  }
+
+  private record(q: GameQuestion, encounter: EncounterKind, given: AnswerInput, correct: boolean, responseMs: number) {
+    this.answers.push({
+      clientEventId: `${this.runId}:${this.answers.length}`,
+      questionId: q.id,
+      mode: "runner",
+      encounter,
+      runId: this.runId,
+      correct,
+      given,
+      responseMs,
+      timeAllowanceMs: q.timeAllowanceSec === null ? null : Math.round(q.timeAllowanceSec * 1000),
+      hintsUsed: 0,
+      choicesCount: q.choices.length,
+      answeredAt: new Date(this.now()).toISOString(),
+    });
+  }
+
+  private askQuestion(enc: Encounter, gateOnly: boolean): boolean {
+    const q = this.provider.next({ encounter: enc.kind, gateOnly });
+    if (!q) return false;
+    this.activeQuestion = { encounter: enc, question: q, shownAtReal: this.now() };
+    this.state = "question";
+    this.emit({ type: "questionShown", encounter: enc, question: q });
+    return true;
+  }
+
+  private updateEncounters() {
+    let slow = 1;
+    for (const enc of this.encounters) {
+      if (enc.resolved) continue;
+      const ahead = enc.z - this.z;
+      if (enc.kind === "gate" || enc.kind === "gauntlet") {
+        if (!enc.shown && ahead <= GATE_PROMPT_DISTANCE) {
+          enc.shown = true;
+          enc.shownAtReal = this.now();
+          this.emit({ type: "gateShown", encounter: enc });
+        }
+        if (enc.shown && ahead > 0 && enc.question) {
+          const allowance = enc.question.timeAllowanceSec ?? 6;
+          const needed = GATE_PROMPT_DISTANCE / (speedAt(this.z) * allowance);
+          slow = Math.min(slow, clamp(needed, MIN_TIME_SCALE, MAX_GATE_TIME_SCALE));
+        }
+        if (ahead <= 0) this.resolveGate(enc);
+      } else if (ahead <= 0) {
+        if (enc.kind === "door" && Math.abs(laneX(enc.doorLane ?? 1) - this.x) > 1.0) {
+          enc.resolved = true; // ran past the door: skipping is free
+          continue;
+        }
+        enc.shown = true;
+        if (!this.askQuestion(enc, false)) enc.resolved = true;
+        return; // state changed; stop processing this tick
+      }
+    }
+    this.timeScale = slow;
+  }
+
+  private resolveGate(enc: Encounter) {
+    enc.resolved = true;
+    const q = enc.question;
+    if (!q) return;
+    const choice = enc.choicesByLane[this.lane] ?? null;
+    const responseMs = Math.round(this.now() - (enc.shownAtReal ?? this.now()));
+    const input: AnswerInput = choice ? { kind: "choice", choiceIds: [choice.id] } : { kind: "timeout" };
+    const feedback = q.check(input, responseMs);
+    enc.feedback = feedback;
+    this.record(q, enc.kind, input, feedback.correct, responseMs);
+    this.applyOutcome(feedback.correct, enc.kind);
+    this.emit({ type: "gateResolved", encounter: enc, correct: feedback.correct, feedback });
+  }
+
+  private fillTrack() {
+    while (this.track.cursor < this.z + HORIZON) {
+      if (this.spacing && this.track.cursor >= this.nextEncounterZ) {
+        this.placeEncounter();
+        this.nextEncounterZ = this.track.cursor + this.rng.int(this.spacing[0], this.spacing[1]);
+      } else {
+        this.entities.push(...this.track.chunk(tierAt(this.track.cursor)));
+      }
+    }
+  }
+
+  private placeEncounter() {
+    const at = this.track.cursor;
+    this.encounterCount++;
+    let kind: EncounterKind;
+    if (at - this.lastGuardianZ > 2500 && this.encounterCount > 4) kind = "guardian";
+    else if (at - this.lastGauntletZ > 1500 && this.encounterCount > 2) kind = "gauntlet";
+    else kind = this.rng.pick(["gate", "gate", "gate", "checkpoint", "door"] as const);
+    if (this.calmMode && kind !== "guardian") kind = "checkpoint";
+
+    if (kind === "gate" || kind === "gauntlet") {
+      const count = kind === "gauntlet" ? this.rng.int(3, 5) : 1;
+      const start = this.track.calm(40 + count * 70);
+      let placed = 0;
+      for (let i = 0; i < count; i++) {
+        const enc = this.makeGate(kind, start + 80 + i * 70);
+        if (enc) {
+          this.encounters.push(enc);
+          placed++;
+        }
+      }
+      if (kind === "gauntlet") this.lastGauntletZ = at;
+      if (placed === 0) {
+        // nothing short enough: turn this stretch into a checkpoint
+        this.encounters.push(this.makeStop("checkpoint", start + 30));
+      }
+      return;
+    }
+    const start = this.track.calm(kind === "door" ? 45 : 35);
+    const enc = this.makeStop(kind, start + 20);
+    if (kind === "door") {
+      enc.doorLane = this.rng.int(0, 2);
+      const door: Entity = { id: this.track.newId(), kind: "door", lane: enc.doorLane, z: enc.z, encounterId: enc.id };
+      this.entities.push(door);
+    } else {
+      this.entities.push({ id: this.track.newId(), kind: "checkpoint", lane: 1, z: enc.z, encounterId: enc.id });
+    }
+    if (kind === "guardian") {
+      enc.guardian = { asked: 0, correct: 0, total: 5, needed: 4 };
+      this.lastGuardianZ = at;
+    }
+    this.encounters.push(enc);
+  }
+
+  private makeStop(kind: EncounterKind, z: number): Encounter {
+    return { id: this.track.newId(), kind, z, question: null, choicesByLane: [null, null, null], resolved: false, shown: false };
+  }
+
+  private makeGate(kind: EncounterKind, z: number): Encounter | null {
+    const q = this.provider.next({ encounter: kind, gateOnly: true });
+    if (!q || q.choices.length < 2 || q.choices.length > 3) return null;
+    const lanes: (Choice | null)[] = q.choices.length === 3 ? [...q.choices] : [q.choices[0] ?? null, null, q.choices[1] ?? null];
+    const enc: Encounter = { id: this.track.newId(), kind, z, question: q, choicesByLane: lanes, resolved: false, shown: false };
+    this.entities.push({ id: this.track.newId(), kind: "gate", lane: 1, z, encounterId: enc.id });
+    return enc;
+  }
+
+  result(): RunResult {
+    return {
+      runId: this.runId,
+      seed: this.seed,
+      startedAt: new Date(this.startedAt).toISOString(),
+      durationMs: Math.round(this.realTime * 1000),
+      distanceM: Math.round(this.z),
+      quills: this.quills,
+      score: Math.round(this.z) + this.quills * 5,
+      collisions: this.collisions,
+      revived: this.revived,
+      guardiansDefeated: this.guardiansDefeated,
+      answers: [...this.answers],
+    };
+  }
+}
+
+function isObstacle(kind: string): boolean {
+  return kind === "low" || kind === "high" || kind === "wall" || kind === "cart";
+}
+function isPickup(kind: string): boolean {
+  return kind === "quill" || kind === "magnet" || kind === "shield" || kind === "double";
+}
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const easeOut = (t: number) => 1 - (1 - t) * (1 - t);

@@ -1,0 +1,332 @@
+import * as THREE from "three";
+import type { RunSimulation } from "../sim/simulation";
+import type { Entity } from "../sim/track";
+import { LANE_WIDTH, laneX } from "../sim/constants";
+import { Rng } from "../sim/rng";
+
+export type Quality = "low" | "medium" | "high";
+
+const COLORS = {
+  sky: 0x1b2140,
+  fog: 0x2a2f55,
+  bridge: 0xefe6d2,
+  bridgeEdge: 0xc9b98f,
+  ink: 0x252b48,
+  brass: 0xe0a93b,
+  teal: 0x2bb3a3,
+  coral: 0xe5675a,
+  violet: 0x7c6cf2,
+  paper: 0xfbf7ef,
+};
+
+const TILE = 40;
+const TILE_COUNT = 6;
+const MAX_QUILLS = 256;
+
+/**
+ * Three.js renderer for a RunSimulation. Reads simulation state every frame; never mutates it.
+ * Art is original low-poly placeholder geometry ("The Endless Archive").
+ */
+export class GameView {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private tiles: THREE.Group[] = [];
+  private player: THREE.Group;
+  private playerBody: THREE.Mesh;
+  private meshes = new Map<number, THREE.Object3D>();
+  private quills: THREE.InstancedMesh;
+  private dummy = new THREE.Object3D();
+  private geo: Record<string, THREE.BufferGeometry>;
+  private mat: Record<string, THREE.Material>;
+  private gateLabelCache = new Map<number, THREE.Mesh[]>();
+  private time = 0;
+  private camX = 0;
+  private sim: RunSimulation;
+
+  constructor(canvas: HTMLCanvasElement, sim: RunSimulation, quality: Quality = "medium") {
+    this.sim = sim;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1));
+    this.renderer.setClearColor(COLORS.sky);
+    this.scene.fog = new THREE.Fog(COLORS.fog, 40, 150);
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 220);
+
+    this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x30365e, 1.6));
+    const sun = new THREE.DirectionalLight(0xffe2b0, 1.4);
+    sun.position.set(-6, 12, -4);
+    this.scene.add(sun);
+
+    this.geo = {
+      wall: new THREE.BoxGeometry(1.8, 3, 1.6),
+      low: new THREE.BoxGeometry(1.9, 0.8, 0.5),
+      high: new THREE.BoxGeometry(1.9, 0.35, 0.4),
+      post: new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6),
+      cart: new THREE.BoxGeometry(1.7, 2.0, 2.4),
+      quill: new THREE.OctahedronGeometry(0.28, 0),
+      orb: new THREE.IcosahedronGeometry(0.45, 0),
+      arch: new THREE.TorusGeometry(3.6, 0.18, 6, 24, Math.PI),
+      panel: new THREE.PlaneGeometry(1.9, 1.1),
+      door: new THREE.BoxGeometry(1.8, 2.6, 0.2),
+      tower: new THREE.BoxGeometry(1, 1, 1),
+    };
+    const std = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true, ...extra });
+    this.mat = {
+      bridge: std(COLORS.bridge),
+      edge: std(COLORS.bridgeEdge),
+      ink: std(COLORS.ink),
+      wall: std(0x8f5f3a),
+      low: std(COLORS.ink, { emissive: 0x111428 }),
+      high: std(COLORS.brass, { metalness: 0.6, roughness: 0.4 }),
+      cart: std(0x5b6b8f),
+      quill: std(COLORS.brass, { emissive: 0x6b4a10, metalness: 0.5, roughness: 0.3 }),
+      magnet: std(COLORS.coral, { emissive: 0x5a1a14 }),
+      shield: std(COLORS.teal, { emissive: 0x0f4a44 }),
+      double: std(COLORS.violet, { emissive: 0x2a2266 }),
+      arch: std(COLORS.violet, { emissive: 0x3a2f99 }),
+      door: std(COLORS.teal, { emissive: 0x16766a, transparent: true, opacity: 0.75 }),
+      tower: std(0xd9cbb0),
+      towerDark: std(0x3a4170),
+    };
+
+    // bridge tiles with side "book towers"
+    const rng = new Rng("scenery");
+    for (let i = 0; i < TILE_COUNT; i++) {
+      const g = new THREE.Group();
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 3 + 1, 0.4, TILE), this.mat.bridge);
+      deck.position.set(0, -0.2, TILE / 2);
+      g.add(deck);
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, TILE), this.mat.edge);
+        rail.position.set(side * (LANE_WIDTH * 1.5 + 0.5), 0.1, TILE / 2);
+        g.add(rail);
+        if (quality !== "low") {
+          for (let k = 0; k < 4; k++) {
+            const h = 3 + rng.next() * 14;
+            const t = new THREE.Mesh(this.geo.tower, rng.next() < 0.5 ? this.mat.tower : this.mat.towerDark);
+            t.scale.set(2 + rng.next() * 3, h, 2 + rng.next() * 3);
+            t.position.set(side * (9 + rng.next() * 10), h / 2 - 6, k * 10 + rng.next() * 6);
+            g.add(t);
+          }
+        }
+      }
+      for (const lx of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) {
+        const line = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, TILE), this.mat.edge);
+        line.position.set(lx, 0.01, TILE / 2);
+        g.add(line);
+      }
+      g.position.z = i * TILE;
+      this.scene.add(g);
+      this.tiles.push(g);
+    }
+
+    // player: original courier figure made of simple shapes
+    this.player = new THREE.Group();
+    this.playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 8), std(COLORS.teal));
+    this.playerBody.position.y = 0.95;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), std(0xf2c9a0));
+    head.position.y = 1.65;
+    const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.25), std(COLORS.brass));
+    satchel.position.set(0.25, 0.95, -0.3);
+    const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.7), std(COLORS.coral));
+    scarf.position.set(-0.1, 1.42, -0.4);
+    this.player.add(this.playerBody, head, satchel, scarf);
+    this.scene.add(this.player);
+
+    this.quills = new THREE.InstancedMesh(this.geo.quill!, this.mat.quill!, MAX_QUILLS);
+    this.quills.count = 0;
+    this.scene.add(this.quills);
+  }
+
+  resize(width: number, height: number) {
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / Math.max(1, height);
+    // keep all three lanes visible on narrow portrait screens
+    this.camera.fov = this.camera.aspect < 0.7 ? 72 : 62;
+    this.camera.updateProjectionMatrix();
+  }
+
+  render(dt: number) {
+    const sim = this.sim;
+    this.time += dt;
+    const pz = sim.z;
+
+    // recycle bridge tiles
+    for (const t of this.tiles) if (t.position.z + TILE < pz - 10) t.position.z += TILE * TILE_COUNT;
+
+    // player pose
+    this.player.position.set(sim.x, sim.y, pz);
+    const running = sim.state === "running";
+    const bob = running && !sim.jumping ? Math.abs(Math.sin(this.time * 14)) * 0.08 : 0;
+    this.playerBody.scale.y = sim.sliding ? 0.45 : 1;
+    this.player.position.y += bob;
+    this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, (laneX(sim.lane) - sim.x) * -0.25, 0.3);
+    this.player.rotation.x = sim.sliding ? -0.5 : 0;
+
+    // camera follows
+    this.camX = THREE.MathUtils.lerp(this.camX, sim.x * 0.6, 0.12);
+    this.camera.position.set(this.camX, 4.2, pz - 7.5);
+    this.camera.lookAt(this.camX * 0.5, 1.2, pz + 10);
+
+    // entities
+    const seen = new Set<number>();
+    let qi = 0;
+    for (const e of sim.entities) {
+      if (e.collected) continue;
+      if (e.kind === "quill") {
+        if (qi >= MAX_QUILLS) continue;
+        this.dummy.position.set(laneX(e.lane), (e.y ?? 0.6) + Math.sin(this.time * 3 + e.id) * 0.08, e.z);
+        this.dummy.rotation.set(0, this.time * 3 + e.id, 0);
+        this.dummy.updateMatrix();
+        this.quills.setMatrixAt(qi++, this.dummy.matrix);
+        continue;
+      }
+      seen.add(e.id);
+      let obj = this.meshes.get(e.id);
+      if (!obj) {
+        obj = this.makeEntity(e);
+        this.meshes.set(e.id, obj);
+        this.scene.add(obj);
+      }
+      obj.position.z = e.z;
+      if (e.kind === "magnet" || e.kind === "shield" || e.kind === "double") obj.rotation.y = this.time * 2;
+    }
+    this.quills.count = qi;
+    this.quills.instanceMatrix.needsUpdate = true;
+    for (const [id, obj] of this.meshes) {
+      if (!seen.has(id)) {
+        this.scene.remove(obj);
+        this.meshes.delete(id);
+        this.gateLabelCache.delete(id);
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private makeEntity(e: Entity): THREE.Object3D {
+    const x = laneX(e.lane);
+    switch (e.kind) {
+      case "wall": {
+        const m = new THREE.Mesh(this.geo.wall, this.mat.wall);
+        m.position.set(x, 1.5, e.z);
+        return m;
+      }
+      case "low": {
+        const m = new THREE.Mesh(this.geo.low, this.mat.low);
+        m.position.set(x, 0.4, e.z);
+        return m;
+      }
+      case "high": {
+        const g = new THREE.Group();
+        const bar = new THREE.Mesh(this.geo.high, this.mat.high);
+        bar.position.y = 1.35;
+        const p1 = new THREE.Mesh(this.geo.post, this.mat.ink);
+        p1.position.set(-0.95, 1.3, 0);
+        const p2 = p1.clone();
+        p2.position.x = 0.95;
+        g.add(bar, p1, p2);
+        g.position.set(x, 0, e.z);
+        return g;
+      }
+      case "cart": {
+        const m = new THREE.Mesh(this.geo.cart, this.mat.cart);
+        m.position.set(x, 1.0, e.z);
+        return m;
+      }
+      case "magnet":
+      case "shield":
+      case "double": {
+        const m = new THREE.Mesh(this.geo.orb, this.mat[e.kind]);
+        m.position.set(x, 1.0, e.z);
+        return m;
+      }
+      case "gate":
+      case "checkpoint": {
+        const g = new THREE.Group();
+        const arch = new THREE.Mesh(this.geo.arch, this.mat.arch);
+        arch.position.y = 0;
+        g.add(arch);
+        if (e.kind === "gate") {
+          const enc = this.sim.encounters.find((en) => en.id === e.encounterId);
+          enc?.choicesByLane.forEach((choice, lane) => {
+            if (!choice) return;
+            const label = makeLabel(`${String.fromCharCode(65 + lane)}  ${choice.text}`);
+            const panel = new THREE.Mesh(this.geo.panel, label);
+            panel.position.set(laneX(lane), 2.0, 0);
+            panel.rotation.y = Math.PI; // face the camera (camera looks toward +z)
+            g.add(panel);
+          });
+        }
+        g.position.set(0, 0, e.z);
+        return g;
+      }
+      case "door": {
+        const m = new THREE.Mesh(this.geo.door, this.mat.door);
+        m.position.set(x, 1.3, e.z);
+        return m;
+      }
+      default:
+        return new THREE.Object3D();
+    }
+  }
+
+  dispose() {
+    this.renderer.dispose();
+    for (const g of Object.values(this.geo)) g.dispose();
+    for (const m of Object.values(this.mat)) m.dispose();
+  }
+}
+
+/** Text panel for gate answers. Large, high-contrast, wraps to 3 lines. */
+function makeLabel(text: string): THREE.MeshBasicMaterial {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 296;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#FBF7EF";
+  roundRect(ctx, 6, 6, 500, 284, 36);
+  ctx.fill();
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "#7C6CF2";
+  ctx.stroke();
+  ctx.fillStyle = "#14182B";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  let size = 64;
+  let lines: string[] = [];
+  do {
+    ctx.font = `700 ${size}px Inter, system-ui, sans-serif`;
+    lines = wrap(ctx, text, 460);
+    size -= 4;
+  } while ((lines.length > 3 || lines.length * size * 1.2 > 250) && size > 26);
+  lines.forEach((l, i) => ctx.fillText(l, 256, 148 + (i - (lines.length - 1) / 2) * size * 1.2));
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false });
+}
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > max && line) {
+      lines.push(line);
+      line = w;
+    } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}

@@ -15,3 +15,22 @@ desktop.ini
 
 # Private study material and local test documents
 private-docs/
+
+# Node / build
+node_modules/
+dist/
+coverage/
+*.log
+.vite/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+# Android/iOS build output
+apps/client/android/app/build/
+apps/client/android/.gradle/
+apps/client/android/build/
+apps/client/e2e/__screens__/
+test-results/
+playwright-report/

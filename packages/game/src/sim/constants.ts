@@ -1,0 +1,42 @@
+export const TICK = 1 / 60;
+export const LANE_COUNT = 3;
+export const LANE_WIDTH = 2.2;
+/** Lane 0 is the left lane on screen. The camera looks down +z, so screen-left is world +x. */
+export const laneX = (lane: number) => (1 - lane) * LANE_WIDTH;
+
+export const LANE_CHANGE_SEC = 0.12;
+export const JUMP_SEC = 0.7;
+export const JUMP_HEIGHT = 1.5;
+export const SLIDE_SEC = 0.6;
+export const INPUT_BUFFER_SEC = 0.15;
+
+export const PLAYER_HALF_WIDTH = 0.4;
+export const PLAYER_HALF_DEPTH = 0.4;
+export const PLAYER_HEIGHT = 1.8;
+export const PLAYER_SLIDE_HEIGHT = 0.9;
+
+export const START_SPEED = 10;
+export const MAX_SPEED = 30;
+
+/** Speed in m/s for a distance in metres: eases from 10 to ~22 over ~3 km, then grows slowly. */
+export function speedAt(distance: number): number {
+  const eased = START_SPEED + 12 * (1 - Math.exp(-distance / 1200));
+  return Math.min(MAX_SPEED, eased + Math.max(0, distance - 3000) * 0.0008);
+}
+
+/** Difficulty tier 1..3 used to pick track chunks. */
+export function tierAt(distance: number): 1 | 2 | 3 {
+  if (distance < 400) return 1;
+  if (distance < 1500) return 2;
+  return 3;
+}
+
+export const GATE_PROMPT_DISTANCE = 70;
+export const MIN_TIME_SCALE = 0.15;
+export const MAX_GATE_TIME_SCALE = 0.6;
+export const STUMBLE_SEC = 1.5;
+export const STUMBLE_SPEED_FACTOR = 0.6;
+export const INVULNERABLE_SEC = 1.2;
+export const POWERUP_SEC = 10;
+export const REVIVE_COST = 100;
+export const MAGNET_RANGE = 5;

@@ -1,0 +1,10 @@
+{
+  "name": "Study Runner",
+  "short_name": "Study Runner",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14182B",
+  "theme_color": "#14182B",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

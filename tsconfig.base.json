@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@app/contracts": ["packages/contracts/src/index.ts"],
+      "@app/game": ["packages/game/src/index.ts"],
+      "@app/questions": ["packages/questions/src/index.ts"],
+      "@app/learning": ["packages/learning/src/index.ts"],
+      "@app/reviewer": ["packages/reviewer/src/index.ts"]
+    }
+  }
+}

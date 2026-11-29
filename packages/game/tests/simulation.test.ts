@@ -1,0 +1,275 @@
+import { describe, expect, it } from "vitest";
+import type { AnswerInput, GameQuestion, QuestionProvider, QuestionRequest } from "@app/contracts";
+import { RunSimulation, type Intent } from "../src/sim/simulation";
+import { TEMPLATES, rowIsPassable } from "../src/sim/track";
+import { laneX, speedAt } from "../src/sim/constants";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+function fakeQuestion(id: string, choices = 2, correctIndex = 0): GameQuestion {
+  const cs = Array.from({ length: choices }, (_, i) => ({ id: `c${i}`, text: `Choice ${i}` }));
+  return {
+    id,
+    type: "mcq_single",
+    prompt: `Q ${id}`,
+    choices: cs,
+    topicLabel: "Test",
+    timeAllowanceSec: 4,
+    gateEligible: true,
+    check(answer: AnswerInput) {
+      const correct = answer.kind === "choice" && answer.choiceIds[0] === `c${correctIndex}`;
+      return { correct, correctAnswerText: `Choice ${correctIndex}`, explanation: "because" };
+    },
+  };
+}
+
+class FakeProvider implements QuestionProvider {
+  n = 0;
+  requests: QuestionRequest[] = [];
+  constructor(private choices = 2) {}
+  next(req: QuestionRequest) {
+    this.requests.push(req);
+    return fakeQuestion(`q${this.n++}`, this.choices);
+  }
+}
+const noQuestions: QuestionProvider = { next: () => null };
+
+const clock = () => {
+  let t = 0;
+  return { now: () => t, advance: (ms: number) => (t += ms) };
+};
+
+function run(sim: RunSimulation, seconds: number, each?: (s: RunSimulation) => void) {
+  for (let i = 0; i < Math.round(seconds * 60); i++) {
+    each?.(sim);
+    sim.tick();
+  }
+}
+
+/** Simple autopilot: dodges what is directly ahead. Used to prove the track is fair. */
+function autopilot(sim: RunSimulation) {
+  if (sim.jumping || sim.sliding) return;
+  const blockers = (lane: number, from: number, to: number) =>
+    sim.entities.filter((e) => e.lane === lane && e.z - sim.z > from && e.z - sim.z < to && ["low", "high", "wall", "cart"].includes(e.kind));
+  const v = sim.speed;
+  const near = blockers(sim.lane, 0, v * 0.7 + 4).sort((a, b) => a.z - b.z)[0];
+  if (!near) return;
+  const d = near.z - sim.z;
+  if (near.kind === "low") {
+    if (d < 0.35 * v + 0.6) sim.input("jump");
+    return;
+  }
+  if (near.kind === "high") {
+    if (d < 0.3 * v + 0.5) sim.input("slide");
+    return;
+  }
+  // wall/cart: head for the nearest lane that stays clear, stepping through a lane only if it is clear for now
+  const clearFor = (l: number, to: number) => blockers(l, -2, to).every((e) => e.kind === "low" || e.kind === "high");
+  const safe = [0, 1, 2].filter((l) => l !== sim.lane && clearFor(l, v * 0.7 + 14)).sort((a, b) => Math.abs(a - sim.lane) - Math.abs(b - sim.lane));
+  const target = safe[0];
+  if (target === undefined) return;
+  const step = target < sim.lane ? sim.lane - 1 : sim.lane + 1;
+  if (step === target || clearFor(step, v * 0.25 + 2)) sim.input(target < sim.lane ? "left" : "right");
+}
+
+describe("track templates", () => {
+  it("never block all three lanes with walls or carts in one row", () => {
+    for (const tpl of TEMPLATES) for (const row of tpl.rows) expect(rowIsPassable(row), tpl.name).toBe(true);
+  });
+});
+
+describe("runner simulation", () => {
+  it("is deterministic for the same seed and inputs", () => {
+    const a = new RunSimulation({ seed: "abc", provider: noQuestions });
+    const b = new RunSimulation({ seed: "abc", provider: noQuestions });
+    run(a, 5, autopilot);
+    run(b, 5, autopilot);
+    expect(a.z).toBeCloseTo(b.z, 6);
+    expect(a.entities.map((e) => [e.kind, e.lane, Math.round(e.z)])).toEqual(b.entities.map((e) => [e.kind, e.lane, Math.round(e.z)]));
+  });
+
+  it("speeds up over distance within limits", () => {
+    expect(speedAt(0)).toBe(10);
+    expect(speedAt(3000)).toBeGreaterThan(20);
+    expect(speedAt(100000)).toBeLessThanOrEqual(30);
+  });
+
+  it("changes lanes in about 0.12 s and clamps at the edges", () => {
+    const sim = new RunSimulation({ seed: "lanes", provider: noQuestions, encounterSpacing: null });
+    sim.entities = [];
+    sim.input("left");
+    run(sim, 0.13);
+    expect(sim.x).toBeCloseTo(laneX(0), 3);
+    sim.input("left"); // already at the left edge
+    run(sim, 0.2);
+    expect(sim.lane).toBe(0);
+  });
+
+  it("jumps over low barriers and slides under high bars, but crashes into walls", () => {
+    const mk = () => {
+      const s = new RunSimulation({ seed: "obs", provider: noQuestions, encounterSpacing: null });
+      s.entities = [];
+      return s;
+    };
+    const jumper = mk();
+    jumper.entities.push({ id: 1, kind: "low", lane: 1, z: 4 });
+    jumper.input("jump");
+    run(jumper, 1);
+    expect(jumper.state).toBe("running");
+
+    const slider = mk();
+    slider.entities.push({ id: 1, kind: "high", lane: 1, z: 4 });
+    slider.input("slide");
+    run(slider, 0.45);
+    expect(slider.state).toBe("running");
+
+    const crasher = mk();
+    crasher.entities.push({ id: 1, kind: "wall", lane: 1, z: 4 });
+    run(crasher, 1);
+    expect(crasher.state).toBe("crashed");
+  });
+
+  it("buffers a jump pressed just before landing", () => {
+    const sim = new RunSimulation({ seed: "buf", provider: noQuestions, encounterSpacing: null });
+    sim.entities = [];
+    sim.input("jump");
+    run(sim, 0.52);
+    sim.input("jump"); // still airborne: buffered
+    run(sim, 0.1);
+    expect(sim.jumping).toBe(true);
+  });
+
+  it("a shield absorbs one crash", () => {
+    const sim = new RunSimulation({ seed: "sh", provider: noQuestions, encounterSpacing: null });
+    sim.entities = [{ id: 1, kind: "wall", lane: 1, z: 3 }];
+    sim.shield = true;
+    run(sim, 0.5);
+    expect(sim.state).toBe("running");
+    expect(sim.shield).toBe(false);
+  });
+
+  it("the autopilot survives 1.5 km on 25 seeds (the track is always fair)", () => {
+    for (let s = 0; s < 25; s++) {
+      const sim = new RunSimulation({ seed: `fair-${s}`, provider: noQuestions, encounterSpacing: null });
+      let guard = 0;
+      while (sim.z < 1500 && sim.state === "running" && guard++ < 60 * 200) {
+        autopilot(sim);
+        sim.tick();
+      }
+      const near = sim.entities.filter((e) => Math.abs(e.z - sim.z) < 25 && !["quill"].includes(e.kind)).map((e) => `${e.kind}@${e.lane}:${(e.z - sim.z).toFixed(1)}`).join(" ");
+      expect(sim.state, `seed fair-${s} at ${Math.round(sim.z)} m lane ${sim.lane} x ${sim.x.toFixed(2)} y ${sim.y.toFixed(2)} v ${sim.speed.toFixed(1)} | ${near}`).toBe("running");
+    }
+  });
+
+  it("collects quills along the way", () => {
+    const sim = new RunSimulation({ seed: "q", provider: noQuestions, encounterSpacing: null });
+    run(sim, 20, autopilot);
+    expect(sim.quills).toBeGreaterThan(0);
+  });
+});
+
+describe("question encounters", () => {
+  it("gates slow time and are answered by the lane the runner is in", () => {
+    const c = clock();
+    const provider = new FakeProvider(2);
+    const sim = new RunSimulation({ seed: "gate", provider, encounterSpacing: [80, 80], now: c.now });
+    sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+    const events: string[] = [];
+    sim.on((e) => events.push(e.type));
+    // stay in the left lane (choice 0 = correct)
+    sim.input("left");
+    let slowSeen = false;
+    for (let i = 0; i < 60 * 60 && !events.includes("gateResolved"); i++) {
+      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+      c.advance(16);
+      sim.tick();
+      if (sim.timeScale < 1) slowSeen = true;
+      if (sim.state === "question") {
+        sim.submitAnswer({ kind: "choice", choiceIds: ["c0"] });
+        sim.continueRun();
+      }
+    }
+    expect(events).toContain("gateShown");
+    expect(slowSeen).toBe(true);
+    const r = sim.result();
+    expect(r.answers.length).toBeGreaterThan(0);
+    expect(r.answers.some((a) => a.correct)).toBe(true);
+    expect(provider.requests.some((q) => q.gateOnly)).toBe(true);
+  });
+
+  it("checkpoints pause the run, and wrong answers do not end it", () => {
+    const provider = new FakeProvider(4);
+    const sim = new RunSimulation({ seed: "cp", provider, encounterSpacing: [60, 60], calmMode: true });
+    let asked = 0;
+    for (let i = 0; i < 60 * 120 && asked < 3; i++) {
+      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+      sim.tick();
+      if (sim.state === "question") {
+        const zBefore = sim.z;
+        sim.tick();
+        expect(sim.z).toBe(zBefore); // paused while the card is open
+        const fb = sim.submitAnswer({ kind: "choice", choiceIds: ["c3"] }); // wrong
+        expect(fb?.correct).toBe(false);
+        expect(sim.state).toBe("feedback");
+        sim.continueRun();
+        expect(sim.state).toBe("running");
+        asked++;
+      }
+    }
+    expect(asked).toBe(3);
+    expect(sim.result().answers.every((a) => !a.correct)).toBe(true);
+    expect(sim.multiplier).toBe(1);
+  });
+
+  it("pause stops time and resume restores the previous state", () => {
+    const sim = new RunSimulation({ seed: "p", provider: noQuestions, encounterSpacing: null });
+    sim.entities = [];
+    run(sim, 1);
+    const z = sim.z;
+    sim.pause();
+    run(sim, 1);
+    expect(sim.z).toBe(z);
+    sim.resume();
+    run(sim, 0.5);
+    expect(sim.z).toBeGreaterThan(z);
+  });
+
+  it("revive costs quills, works once, and clears obstacles ahead", () => {
+    const sim = new RunSimulation({ seed: "rv", provider: noQuestions, encounterSpacing: null, startQuills: 300 });
+    sim.entities = [{ id: 1, kind: "wall", lane: 1, z: 3 }, { id: 2, kind: "wall", lane: 1, z: 20 }];
+    run(sim, 0.5);
+    expect(sim.state).toBe("crashed");
+    expect(sim.revive()).toBe(true);
+    expect(sim.walletSpent).toBe(100);
+    expect(sim.entities.some((e) => e.kind === "wall")).toBe(false);
+    sim.entities = [{ id: 3, kind: "wall", lane: 1, z: sim.z + 30 }];
+    run(sim, 5);
+    expect(sim.state).toBe("crashed");
+    expect(sim.revive()).toBe(false);
+  });
+});
+
+describe("package boundaries", () => {
+  it("the game package imports nothing but @app/contracts and three", () => {
+    const root = join(__dirname, "..", "src");
+    const files: string[] = [];
+    const walk = (d: string) => {
+      for (const f of readdirSync(d)) {
+        const p = join(d, f);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (p.endsWith(".ts")) files.push(p);
+      }
+    };
+    walk(root);
+    for (const f of files) {
+      const src = readFileSync(f, "utf8");
+      for (const m of src.matchAll(/from\s+["']([^"']+)["']/g)) {
+        const spec = m[1] ?? "";
+        const ok = spec.startsWith(".") || spec === "@app/contracts" || spec === "three" || spec.startsWith("three/");
+        expect(ok, `${f} imports ${spec}`).toBe(true);
+      }
+    }
+  });
+});
+
+export type { Intent };
