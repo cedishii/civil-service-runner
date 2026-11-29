@@ -1,0 +1,76 @@
+import { useState } from "react";
+import type { Nav } from "../App";
+import { errorNotebook } from "@app/learning";
+import { store, useStore } from "../lib/store";
+
+export function Play({ nav }: { nav: Nav }) {
+  const reviewers = useStore((s) => s.reviewers);
+  const profile = useStore((s) => s.profile);
+  useStore((s) => s.events);
+  const [reviewerId, setReviewerId] = useState<string | null>(profile.lastReviewerId ?? reviewers[0]?.id ?? null);
+  const pool = store.activePool(reviewerId);
+  const notebook = errorNotebook(store.questionsOf(reviewerId), store.eventsOf(reviewerId));
+  const isCse = reviewerId === "bundled-cse";
+
+  return (
+    <div className="screen">
+      <h1>Play</h1>
+      <label className="lbl" htmlFor="rev">Reviewer</label>
+      <select id="rev" className="field" value={reviewerId ?? ""} onChange={(e) => setReviewerId(e.target.value || null)}>
+        <option value="">Mixed (all reviewers)</option>
+        {reviewers.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.title}
+          </option>
+        ))}
+      </select>
+      <p className="muted small">{pool.length} questions ready to play</p>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>▶ Runner</h2>
+        <p className="muted small">Run through answer gates, stop at checkpoints, open knowledge doors, beat guardians. Wrong answers never end your run.</p>
+        <button className="btn primary block" disabled={!pool.length} onClick={() => nav({ name: "run", reviewerId })}>
+          Start run
+        </button>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Practice</h2>
+        <p className="muted small">Calm question cards: due reviews, weak topics and new questions. Best for math and long items.</p>
+        <button className="btn teal block" disabled={!pool.length} onClick={() => nav({ name: "practice", reviewerId, mode: "practice" })}>
+          Practice 10
+        </button>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn grow" disabled={!pool.length} onClick={() => nav({ name: "practice", reviewerId, mode: "flashcards" })}>
+            Flashcards
+          </button>
+          <button className="btn grow" disabled={!notebook.length} onClick={() => nav({ name: "practice", reviewerId, mode: "notebook" })}>
+            Mistakes ({notebook.length})
+          </button>
+        </div>
+      </div>
+
+      {reviewerId && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Mock exam</h2>
+          <p className="muted small">Timed, no feedback until you submit, then a full review and breakdown.</p>
+          {isCse ? (
+            <div className="row">
+              <button className="btn grow" onClick={() => nav({ name: "mock", reviewerId, blueprint: "professional" })}>
+                Professional
+              </button>
+              <button className="btn grow" onClick={() => nav({ name: "mock", reviewerId, blueprint: "subprofessional" })}>
+                Subprofessional
+              </button>
+            </div>
+          ) : (
+            <button className="btn block" disabled={pool.length < 5} onClick={() => nav({ name: "mock", reviewerId, blueprint: "custom" })}>
+              Start mock exam
+            </button>
+          )}
+          {isCse && <p className="muted small">Practice questions only, not official CSC items. Area counts are illustrative.</p>}
+        </div>
+      )}
+    </div>
+  );
+}

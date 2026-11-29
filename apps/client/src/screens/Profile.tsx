@@ -1,0 +1,124 @@
+import { useState } from "react";
+import type { Nav } from "../App";
+import { APP_DISPLAY_NAME, APP_VERSION } from "../config";
+import { ACHIEVEMENTS } from "../lib/achievements";
+import { level } from "../lib/derived";
+import { store, useStore, type Settings } from "../lib/store";
+import { MRPH_ATTRIBUTION } from "@app/content";
+
+export function Profile({ nav }: { nav: Nav }) {
+  const profile = useStore((s) => s.profile);
+  const settings = useStore((s) => s.settings);
+  const runs = useStore((s) => s.runs);
+  const [confirm, setConfirm] = useState(false);
+  const lv = level(profile.xp);
+  const set = (patch: Partial<Settings>) => void store.updateSettings(patch);
+
+  const exportData = async () => {
+    const json = await store.exportData();
+    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `study-runner-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="screen">
+      <h1>Profile</h1>
+      <div className="card">
+        <div className="row spread">
+          <div>
+            <div className="big">Level {lv.lvl}</div>
+            <div className="muted small">{profile.xp} XP · {lv.toNext} XP to next level</div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ color: "var(--brass-500)", fontWeight: 800, fontSize: "1.3em" }}>✒ {profile.quills}</div>
+            <button className="btn small primary" onClick={() => nav({ name: "shop" })}>Shop</button>
+          </div>
+        </div>
+        <div className="bar" style={{ marginTop: 8 }}><span style={{ width: `${lv.progress * 100}%`, background: "var(--violet-500)" }} /></div>
+        <div className="muted small" style={{ marginTop: 8 }}>{profile.runs} runs · best {profile.bestDistance} m · {runs.reduce((s, r) => s + r.distanceM, 0)} m total</div>
+      </div>
+
+      <h2>Achievements</h2>
+      <div className="card">
+        {ACHIEVEMENTS.map((a) => (
+          <div key={a.id} className="row spread" style={{ padding: "6px 0", opacity: profile.achievements[a.id] ? 1 : 0.5 }}>
+            <div>
+              <strong>{profile.achievements[a.id] ? "★" : "☆"} {a.title}</strong>
+              <div className="muted small">{a.description} · {a.track}</div>
+            </div>
+            <span className="small" style={{ color: "var(--brass-500)" }}>+{a.reward} ✒</span>
+          </div>
+        ))}
+      </div>
+
+      <h2>Game settings</h2>
+      <div className="card stack">
+        <label className="lbl">Graphics quality</label>
+        <select className="field" value={settings.quality} onChange={(e) => set({ quality: e.target.value as Settings["quality"] })}>
+          <option value="low">Low (older phones)</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <Toggle label="Calm mode: every question pauses the run" value={settings.calmMode} onChange={(v) => set({ calmMode: v })} />
+        <Toggle label="On-screen control buttons" value={settings.onScreenButtons} onChange={(v) => set({ onScreenButtons: v })} />
+        <Toggle label="Show FPS (performance test)" value={settings.showFps} onChange={(v) => set({ showFps: v })} />
+      </div>
+
+      <h2>Study settings</h2>
+      <div className="card stack">
+        <label className="lbl">Daily goal: {settings.dailyGoal} questions</label>
+        <input type="range" min={5} max={100} step={5} value={settings.dailyGoal} onChange={(e) => set({ dailyGoal: Number(e.target.value) })} style={{ width: "100%" }} />
+        <label className="lbl">Target retention: {Math.round(settings.targetRetention * 100)}%</label>
+        <input type="range" min={0.8} max={0.95} step={0.01} value={settings.targetRetention} onChange={(e) => set({ targetRetention: Number(e.target.value) })} style={{ width: "100%" }} />
+        <p className="muted small">Higher retention means more frequent reviews.</p>
+      </div>
+
+      <h2>Accessibility</h2>
+      <div className="card stack">
+        <label className="lbl">Text size: {Math.round(settings.textScale * 100)}%</label>
+        <input type="range" min={0.9} max={2} step={0.1} value={settings.textScale} onChange={(e) => set({ textScale: Number(e.target.value) })} style={{ width: "100%" }} />
+        <Toggle label="Reduce motion" value={settings.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
+      </div>
+
+      <h2>AI generation (optional)</h2>
+      <div className="card stack">
+        <p className="muted small">Imports work offline with the built-in generator. For AI-written questions, point this at your own AI proxy (the API key stays on the server, never on this device). Leave empty to stay offline.</p>
+        <input className="field" placeholder="https://<project>.supabase.co/functions/v1/generate" value={settings.aiEndpoint} onChange={(e) => set({ aiEndpoint: e.target.value.trim() })} />
+      </div>
+
+      <h2>Data and privacy</h2>
+      <div className="card stack">
+        <p className="small">Everything you import and every answer stays on this device (IndexedDB). Nothing is uploaded unless you set an AI endpoint above, in which case only the text of the chapter being processed is sent to it.</p>
+        <button className="btn block" onClick={exportData}>Export my data (JSON)</button>
+        {!confirm ? (
+          <button className="btn danger block" onClick={() => setConfirm(true)}>Delete all my data</button>
+        ) : (
+          <div className="row">
+            <button className="btn ghost grow" onClick={() => setConfirm(false)}>Cancel</button>
+            <button className="btn danger grow" onClick={async () => { await store.deleteAll(); setConfirm(false); }}>Yes, delete everything</button>
+          </div>
+        )}
+      </div>
+
+      <h2>About</h2>
+      <div className="card small">
+        <p>{APP_DISPLAY_NAME} {APP_VERSION} (working name). © 2026 Cedrick Kaneko. All rights reserved.</p>
+        <p className="muted">{MRPH_ATTRIBUTION}</p>
+        <p className="muted">Math rendering by KaTeX (MIT). Scheduling by ts-fsrs (MIT). 3D by three.js (MIT). PDF reading by PDF.js (Apache-2.0). DOCX reading by mammoth (BSD-2). OCR by Tesseract.js (Apache-2.0).</p>
+      </div>
+    </div>
+  );
+}
+
+export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="row spread" style={{ padding: "8px 0", minHeight: 44 }}>
+      <span>{label}</span>
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} style={{ width: 22, height: 22 }} />
+    </label>
+  );
+}

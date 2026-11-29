@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnswerFeedback, AnswerInput, GameQuestion } from "@app/contracts";
+import { parseNumber } from "@app/questions";
 import { RichText } from "./RichText";
 
 interface Props {
@@ -178,20 +179,4 @@ function move<T>(arr: T[], i: number, d: number): T[] {
   const j = i + d;
   [out[i], out[j]] = [out[j] as T, out[i] as T];
   return out;
-}
-
-/** Accepts "0.25", "1/4", "1 1/2", "25%", "1,000". */
-export function parseNumber(raw: string): number | null {
-  const s = raw.trim().replace(/,/g, "").replace(/\s+/g, " ");
-  if (/^-?\d+(\.\d+)?%$/.test(s)) return Number(s.slice(0, -1)) / 100;
-  const mixed = s.match(/^(-?\d+) (\d+)\/(\d+)$/);
-  if (mixed) {
-    const whole = Number(mixed[1]);
-    const frac = Number(mixed[2]) / Number(mixed[3]);
-    return whole < 0 ? whole - frac : whole + frac;
-  }
-  const frac = s.match(/^(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/);
-  if (frac) return Number(frac[2]) === 0 ? null : Number(frac[1]) / Number(frac[2]);
-  if (/^-?\d*\.?\d+(e-?\d+)?$/i.test(s)) return Number(s);
-  return null;
 }

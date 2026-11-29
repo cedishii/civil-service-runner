@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnswerFeedback, GameQuestion, QuestionProvider, RunResult } from "@app/contracts";
-import { FrameStats, GameView, RunSimulation, attachInput, type Encounter, type Intent, type Quality } from "@app/game";
+import { FrameStats, GameView, RunSimulation, attachInput, type Cosmetics, type Encounter, type Intent, type Quality } from "@app/game";
 import { QuestionCard } from "../components/QuestionCard";
 import { RichText } from "../components/RichText";
 
@@ -12,11 +12,13 @@ export interface RunSettings {
 }
 
 interface Props {
+  runId: string;
   provider: QuestionProvider | null;
   walletQuills: number;
   settings: RunSettings;
   onFinish: (result: RunResult, walletSpent: number, perf: ReturnType<FrameStats["summary"]>) => void;
   onReport?: (questionId: string) => void;
+  cosmetics?: Cosmetics;
 }
 
 interface Hud {
@@ -31,7 +33,7 @@ interface Hud {
 
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
 
-export function RunScreen({ provider, walletQuills, settings, onFinish, onReport }: Props) {
+export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<RunSimulation | null>(null);
   const finished = useRef(false);
@@ -54,14 +56,16 @@ export function RunScreen({ provider, walletQuills, settings, onFinish, onReport
     const seed = Math.random().toString(36).slice(2, 10);
     const sim = new RunSimulation({
       seed,
-      runId: `run-${Date.now()}-${seed}`,
+      runId,
       provider: provider ?? { next: () => null },
       encounterSpacing: provider ? [220, 320] : null,
       calmMode: settings.calmMode,
       startQuills: walletQuills,
     });
     simRef.current = sim;
-    const view = new GameView(canvas, sim, settings.quality);
+    // end-to-end tests can reach the running simulation (off unless this flag is set)
+    if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __sim?: RunSimulation }).__sim = sim;
+    const view = new GameView(canvas, sim, settings.quality, cosmetics);
     const resize = () => view.resize(canvas.clientWidth, canvas.clientHeight);
     resize();
     window.addEventListener("resize", resize);

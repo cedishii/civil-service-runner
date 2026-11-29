@@ -12,6 +12,7 @@ export default defineConfig({
       "@app/questions": r("../../packages/questions/src/index.ts"),
       "@app/learning": r("../../packages/learning/src/index.ts"),
       "@app/reviewer": r("../../packages/reviewer/src/index.ts"),
+      "@app/content": r("../../packages/content/src/index.ts"),
     },
   },
   build: { outDir: "dist", target: "es2022", chunkSizeWarningLimit: 2500 },

@@ -40,8 +40,9 @@ function inline(s: string): string {
   let out = esc(s);
   out = out.replace(/```([\s\S]+?)```/g, (_, c: string) => `<pre><code>${c.replace(/^\n/, "")}</code></pre>`);
   out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
-  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  // emphasis only around words, so "a * b * c" multiplication is left alone
+  out = out.replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([\p{L}][^*\n]*?[\p{L}.!?])\*(?=[\s).,;:!?]|$)/gu, "$1<em>$2</em>");
   out = out.replace(/(^|\n)[-•] (.+)/g, "$1• $2");
   out = out.replace(/\n/g, "<br/>");
   return out;

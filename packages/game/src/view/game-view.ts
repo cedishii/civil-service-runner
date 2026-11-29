@@ -6,6 +6,17 @@ import { Rng } from "../sim/rng";
 
 export type Quality = "low" | "medium" | "high";
 
+/** Cosmetic choices only; they never change gameplay or learning. */
+export interface Cosmetics {
+  body: string;
+  trail: string | null;
+  sky: string;
+  fog: string;
+  deck: string;
+}
+const DEFAULT_COSMETICS: Cosmetics = { body: "#2BB3A3", trail: null, sky: "#1B2140", fog: "#2A2F55", deck: "#EFE6D2" };
+const TRAIL_LEN = 24;
+
 const COLORS = {
   sky: 0x1b2140,
   fog: 0x2a2f55,
@@ -43,13 +54,15 @@ export class GameView {
   private time = 0;
   private camX = 0;
   private sim: RunSimulation;
+  private trail: THREE.InstancedMesh | null = null;
+  private trailPoints: THREE.Vector3[] = [];
 
-  constructor(canvas: HTMLCanvasElement, sim: RunSimulation, quality: Quality = "medium") {
+  constructor(canvas: HTMLCanvasElement, sim: RunSimulation, quality: Quality = "medium", cosmetics: Cosmetics = DEFAULT_COSMETICS) {
     this.sim = sim;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1));
-    this.renderer.setClearColor(COLORS.sky);
-    this.scene.fog = new THREE.Fog(COLORS.fog, 40, 150);
+    this.renderer.setClearColor(cosmetics.sky);
+    this.scene.fog = new THREE.Fog(cosmetics.fog, 40, 150);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 220);
 
     this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x30365e, 1.6));
@@ -73,7 +86,7 @@ export class GameView {
     const std = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
       new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true, ...extra });
     this.mat = {
-      bridge: std(COLORS.bridge),
+      bridge: std(new THREE.Color(cosmetics.deck).getHex()),
       edge: std(COLORS.bridgeEdge),
       ink: std(COLORS.ink),
       wall: std(0x8f5f3a),
@@ -123,7 +136,7 @@ export class GameView {
 
     // player: original courier figure made of simple shapes
     this.player = new THREE.Group();
-    this.playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 8), std(COLORS.teal));
+    this.playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 8), std(new THREE.Color(cosmetics.body).getHex()));
     this.playerBody.position.y = 0.95;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), std(0xf2c9a0));
     head.position.y = 1.65;
@@ -133,6 +146,13 @@ export class GameView {
     scarf.position.set(-0.1, 1.42, -0.4);
     this.player.add(this.playerBody, head, satchel, scarf);
     this.scene.add(this.player);
+
+    if (cosmetics.trail && quality !== "low") {
+      const tm = new THREE.MeshBasicMaterial({ color: cosmetics.trail, transparent: true, opacity: 0.55 });
+      this.trail = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), tm, TRAIL_LEN);
+      this.trail.count = 0;
+      this.scene.add(this.trail);
+    }
 
     this.quills = new THREE.InstancedMesh(this.geo.quill!, this.mat.quill!, MAX_QUILLS);
     this.quills.count = 0;
@@ -163,6 +183,22 @@ export class GameView {
     this.player.position.y += bob;
     this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, (laneX(sim.lane) - sim.x) * -0.25, 0.3);
     this.player.rotation.x = sim.sliding ? -0.5 : 0;
+
+    // cosmetic trail
+    if (this.trail) {
+      if (running) this.trailPoints.unshift(new THREE.Vector3(sim.x, sim.y + 0.8, pz - 0.5));
+      if (this.trailPoints.length > TRAIL_LEN) this.trailPoints.length = TRAIL_LEN;
+      this.trailPoints.forEach((p, i) => {
+        this.dummy.position.copy(p);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.setScalar(1 - i / TRAIL_LEN);
+        this.dummy.updateMatrix();
+        this.trail!.setMatrixAt(i, this.dummy.matrix);
+      });
+      this.dummy.scale.setScalar(1);
+      this.trail.count = this.trailPoints.length;
+      this.trail.instanceMatrix.needsUpdate = true;
+    }
 
     // camera follows
     this.camX = THREE.MathUtils.lerp(this.camX, sim.x * 0.6, 0.12);
