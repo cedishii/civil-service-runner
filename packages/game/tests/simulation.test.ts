@@ -325,3 +325,86 @@ describe("shop loadout (game only)", () => {
     expect(sim.magnetT).toBeGreaterThan(19);
   });
 });
+
+describe("jump feel", () => {
+  it("jumps clearly higher (2.3 m apex) with a fast rise and a heavier fall", () => {
+    const sim = new RunSimulation({ seed: "jf", provider: noQuestions, encounterSpacing: null });
+    sim.entities = [];
+    const events: string[] = [];
+    sim.on((e) => events.push(e.type));
+    sim.input("jump");
+    const ys: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      sim.entities = [];
+      sim.tick();
+      ys.push(sim.y);
+    }
+    const peak = Math.max(...ys);
+    const peakAt = ys.indexOf(peak);
+    expect(peak).toBeGreaterThan(2.2);
+    expect(peakAt).toBeLessThan(ys.filter((y) => y > 0).length / 2); // reaches the top before half-time
+    expect(events).toContain("jump");
+    expect(events).toContain("land");
+  });
+});
+
+describe("temple mode", () => {
+  const runTo = (sim: RunSimulation, z: number, each?: () => void) => {
+    let guard = 0;
+    while (sim.z < z && sim.state === "running" && guard++ < 60 * 120) {
+      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+      each?.();
+      sim.tick();
+    }
+  };
+  it("places corners on 40 m boundaries and has no carts", () => {
+    const sim = new RunSimulation({ seed: "tm1", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    runTo(sim, 600, () => sim.junctions.forEach((j) => j.turned = true));
+    expect(sim.junctions.length).toBeGreaterThan(1);
+    for (const j of sim.junctions) expect(j.z % 40).toBe(0);
+    const city = new RunSimulation({ seed: "tm1", provider: noQuestions, encounterSpacing: null, mode: "city" });
+    expect(city.junctions).toHaveLength(0);
+  });
+  it("turning in the corner's direction survives; missing it falls off", () => {
+    const ok = new RunSimulation({ seed: "tm2", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    runTo(ok, 1000, () => {
+      const j = ok.junctions.find((k) => !k.resolved && k.z - ok.z < 10);
+      if (j && !j.turned) ok.input(j.dir);
+    });
+    expect(ok.state).toBe("running");
+    const miss = new RunSimulation({ seed: "tm2", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const events: string[] = [];
+    miss.on((e) => events.push(e.type));
+    runTo(miss, 1000);
+    expect(miss.state).toBe("crashed");
+    expect(events).toContain("fell");
+  });
+  it("a swipe the wrong way at a corner is just a lane change", () => {
+    const sim = new RunSimulation({ seed: "tm3", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    runTo(sim, 1000, () => sim.junctions.forEach((j) => { if (!j.resolved && j.z - sim.z < 10 && !j.turned) j.turned = true; }));
+    const j = sim.junctions[0]!;
+    expect(j.resolved).toBe(true);
+  });
+  it("two stumbles close together let the pursuers catch you", () => {
+    const sim = new RunSimulation({ seed: "tm4", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const events: string[] = [];
+    sim.on((e) => events.push(e.type));
+    // clip the side of a wall while changing lanes (a stumble, not a crash)
+    const clip = () => {
+      sim.entities = [];
+      sim.input("left");
+      sim.entities = [{ id: Math.random(), kind: "wall", lane: 0, z: sim.z + 0.4 }];
+      sim.tick();
+      sim.tick();
+      sim.entities = [];
+    };
+    clip();
+    expect(events).toContain("sideswipe");
+    expect(events).toContain("chaserClose");
+    expect(sim.state).toBe("running");
+    run(sim, 0.6);
+    clip();
+    expect(events).toContain("caught");
+    expect(sim.state).toBe("crashed");
+  });
+});

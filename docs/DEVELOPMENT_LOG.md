@@ -2,6 +2,14 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-29 (late night): Ruins Run mode, audio, movement feel (v0.4.0)
+
+- Added the temple-style mode (TD-029): sim junctions, turning, falls, pursuers; Nature Kit scenery with procedural slab paths and rope bridges; corner rendering with a rotating bend group; mode picker on Play.
+- Audio engine with buses, crossfades, cues, generated fallback music and Kenney CC0 sound effects; audio settings in Profile; docs/AUDIO.md with the owner's music prompts, export format and licence notes.
+- Higher jump and feet-first slide with landing/slide feedback.
+- Visual QA passes fixed the bridge (stretched kit model replaced with plank geometry), camera follow on jumps, pursuer placement, and raiders that looked like the player (tinted).
+- Tests: 74 unit tests pass; new temple e2e test passes; city e2e unchanged.
+
 ## 2026-11-29 (night): visual overhaul (v0.3.0)
 
 - Assessed the visuals, wrote ART_DIRECTION.md, checked the free tools (Kenney chosen; GPU too small for Hunyuan3D/TRELLIS; Meshy/Tripo/Mixamo need owner accounts).

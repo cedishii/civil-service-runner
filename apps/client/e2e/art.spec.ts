@@ -13,7 +13,7 @@ test("art frames", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("e2e-hooks", "1"));
   await page.goto("/");
   await page.getByText("Daily goal").waitFor();
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByLabel("Reviewer").selectOption("bundled-cse");
   await page.getByRole("button", { name: "Start run" }).click();
   await page.screenshot({ path: `${DIR}/00-loading.jpg`, type: "jpeg", quality: 85 });

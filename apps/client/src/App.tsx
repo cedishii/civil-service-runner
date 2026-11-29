@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { store, useStore } from "./lib/store";
+import { audio } from "./lib/audio";
 import { Home } from "./screens/Home";
 import { Play } from "./screens/Play";
 import { Reviewers } from "./screens/Reviewers";
@@ -18,7 +19,7 @@ const Shop = lazy(() => import("./screens/Shop").then((m) => ({ default: m.Shop 
 export type Tab = "home" | "play" | "reviewers" | "progress" | "profile";
 export type Route =
   | { name: "tab"; tab: Tab }
-  | { name: "run"; reviewerId: string | null; use?: { headStart: boolean; scoreBooster: boolean } }
+  | { name: "run"; reviewerId: string | null; mode?: "city" | "temple"; use?: { headStart: boolean; scoreBooster: boolean } }
   | { name: "practice"; reviewerId: string | null; mode: PracticeMode; topicIds?: string[] }
   | { name: "mock"; reviewerId: string; blueprint: "professional" | "subprofessional" | "custom" }
   | { name: "reviewer"; id: string }
@@ -44,6 +45,26 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // audio may only start after a user gesture; button presses also get a soft click
+    const unlock = () => audio.unlock();
+    const click = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("button, .choice, [role=tab]")) audio.sfx("click", { volume: 0.45, vary: 0.05 });
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("pointerdown", click);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("pointerdown", click);
+    };
+  }, []);
+  // the menu has its own calm theme; game modes set theirs in the run
+  useEffect(() => {
+    if (route.name !== "run") audio.setMusic("menu");
+  }, [route.name]);
+
+  useEffect(() => {
     store.init().catch((e: unknown) => setError(String(e)));
     // screenshot/e2e tooling can reach the store (off unless this flag is set)
     if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __store?: typeof store }).__store = store;
@@ -61,7 +82,7 @@ export function App() {
   const loading = <div className="screen"><p className="muted">Loading…</p></div>;
   switch (route.name) {
     case "run":
-      return <Suspense fallback={loading}><RunFlow reviewerId={route.reviewerId} nav={nav} use={route.use} /></Suspense>;
+      return <Suspense fallback={loading}><RunFlow reviewerId={route.reviewerId} nav={nav} use={route.use} mode={route.mode ?? "city"} /></Suspense>;
     case "practice":
       return <Practice reviewerId={route.reviewerId} mode={route.mode} topicIds={route.topicIds} onExit={() => nav({ name: "tab", tab: "play" })} nav={nav} />;
     case "mock":

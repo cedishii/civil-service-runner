@@ -49,15 +49,15 @@ test("home loads the bundled reviewers and the runner works end to end", async (
   await expect(page.getByText(/6\d\d active · 680 total/)).toBeVisible();
 
   // run with questions; answer every checkpoint card, steer randomly
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.evaluate(() => localStorage.setItem("e2e-hooks", "1"));
   await page.reload();
   await page.getByText("Daily goal").waitFor();
   // CPU-rendered headless Chrome is slow: use the light preset for this functional test
   await page.evaluate(() => (window as any).__store.updateSettings({ quality: "low", showFps: true }));
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Start run" }).click();
-  await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 60_000 });
   // keep a shield up so the run reaches the question encounters
   await page.evaluate(() => setInterval(() => { const s = (window as unknown as { __sim?: { shield: boolean } }).__sim; if (s) s.shield = true; }, 30));
   let answered = 0;

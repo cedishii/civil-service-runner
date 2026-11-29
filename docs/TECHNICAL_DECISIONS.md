@@ -36,6 +36,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-026 | Runner-style shop: characters, boards with abilities, power-up upgrades, consumables (quills only) | Accepted |
 | TD-027 | Mastery counts a question's recall only while its latest answer is correct | Accepted |
 | TD-028 | Visual overhaul on Kenney CC0 kits (Fantasy Town, Platformer, Mini Characters) with a new WorldView; procedural view kept as a fallback | Accepted |
+| TD-029 | Game modes as a sim option (`city`, `temple`); WebAudio engine with file-or-generated music and Kenney CC0 sound effects | Accepted |
 
 ---
 
@@ -249,3 +250,11 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Context:** The game used primitive boxes. Tool check: Meshy and Tripo need the owner's account and give limited free exports with attribution; Hunyuan3D (10–29 GB VRAM) and TRELLIS.2 (~24 GB) can't run on this PC's 6 GB GPU; Mixamo needs an Adobe ID; Blender isn't installed. Kenney's kits are CC0, consistent in style, game-ready GLB, and include rigged characters with 25+ animations.
 - **Decision:** Build the world from Kenney Fantasy Town Kit, Platformer Kit and Mini Characters through a glTF-Transform build step, and render with a new `WorldView` (lighting, sky, shadows, baked scenery, animation state machine, VFX, camera feel). `GameView` (procedural) stays as the offline fallback. Gameplay code and hitboxes are unchanged.
 - **Consequences:** About 2.3 MB of assets (one character loaded at a time). The art direction and review log are in ART_DIRECTION.md. AI-generated custom assets can be added later through the same pipeline.
+
+## TD-029: Game modes and audio
+
+- **Date:** 2026-11-29 · **Status:** Accepted (owner asked for a second, temple-style mode, music, sound effects and audio settings)
+- **Modes:** `RunSimulation` takes `mode: "city" | "temple"`, and `WorldView` takes the same mode for its scenery, palette and entity models. Temple mode adds junctions every 200–320 m on 40 m tile boundaries. A swipe toward the turn inside the 24 m window before a corner turns; missing it means falling (a crash). A sideswipe or a stumble on a wrong gate sets the chaser; a second one within 8 s means caught. Carts are left out of the temple track. The view rotates the content past each corner into a "bend" group and swings the world back after the turn, so the sim stays a straight line (determinism and hitboxes unchanged). New modes are added by extending `GameMode`, the track options and the view's per-mode builders; the city mode is untouched when `mode` is omitted.
+- **Audio:** One `AudioContext`, unlocked on the first gesture, with master, music and SFX buses (smoothed gain ramps). Music for each slot loads `public/audio/music/<name>.mp3` and loops it from a decoded buffer (gapless). If the file is missing, a look-ahead generative sequencer plays an original song for that slot (no licensing questions). Tracks crossfade; cues duck the music. Sound effects are Kenney CC0 (Interface, Impact, RPG and Digital Audio packs), as OGG.
+- **Trade-offs:** OGG isn't decoded by iOS Safari; Android and desktop browsers are fine. Convert to M4A/MP3 if iOS becomes a target. AI-generated music must be checked against the generator's licence before a public release (docs/AUDIO.md).
+- **Animation:** Mixamo needs an Adobe account. The Kenney clips (sprint, jump, fall, crouch, sit, idle, die) are blended with procedural layers (takeoff stretch, landing squash, slide lean, air tilt, camera dip) instead.

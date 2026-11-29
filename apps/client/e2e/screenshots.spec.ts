@@ -24,7 +24,7 @@ test("capture screenshots", async ({ page }) => {
   await page.getByText("Daily goal").waitFor();
   await shot(page, "01-home");
 
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByLabel("Reviewer").selectOption("bundled-cse");
   await shot(page, "02-play");
 
@@ -57,7 +57,7 @@ test("capture screenshots", async ({ page }) => {
 
   // a calm-mode run shows the checkpoint card (every question pauses the run)
   await page.evaluate(() => (window as any).__store.updateSettings({ calmMode: true }));
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByLabel("Reviewer").selectOption("bundled-cse");
   await page.getByRole("button", { name: "Start run" }).click();
   await page.evaluate(() => setInterval(() => { const s = (window as any).__sim; if (s) s.shield = true; }, 30));
@@ -94,7 +94,7 @@ test("capture screenshots", async ({ page }) => {
   await page.getByRole("button", { name: "Reviewers" }).click();
   await page.getByText("Civil Service Exam (community set)").click();
   await shot(page, "12-reviewer");
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByLabel("Reviewer").selectOption("bundled-cse");
   await page.getByRole("button", { name: "Professional", exact: true }).click();
   await page.locator("button.choice").first().click();

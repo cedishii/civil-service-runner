@@ -39,7 +39,18 @@ const SETS = {
       "fence-straight", "fence-low-straight", "spring", "platform",
     ],
   },
-  characters: { kit: "mini-characters", models: ["character-male-a", "character-female-a", "character-male-c", "character-female-c", "character-male-e", "character-female-e", "character-worker", "character-knight"], separate: true },
+  temple: {
+    kit: "nature-kit",
+    models: [
+      "tree_palmTall", "tree_palmDetailedTall", "tree_palmBend", "tree_palm", "tree_fat_darkh", "tree_detailed_dark", "tree_oak_dark",
+      "plant_bushLarge", "plant_bushDetailed", "plant_bush", "grass_large", "grass_leafsLarge", "flower_redA", "flower_yellowA", "mushroom_redGroup", "lily_large",
+      "cliff_block_rock", "cliff_large_rock", "cliff_top_rock", "cliff_blockHalf_rock", "cliff_block_stone", "cliff_large_stone",
+      "rock_largeA", "rock_largeC", "rock_smallA", "stone_tallA", "stone_tallC", "stone_largeA",
+      "statue_column", "statue_columnDamaged", "statue_head", "statue_obelisk", "statue_block", "statue_ring",
+      "log", "log_large", "stump_old", "bridge_wood", "bridge_woodNarrow", "path_stone", "campfire_stones", "pot_large", "platform_stone",
+    ],
+  },
+  characters: { kit: "mini-characters", models: ["character-male-a", "character-female-a", "character-male-c", "character-female-c", "character-male-e", "character-female-e", "character-worker", "character-knight", "character-raider"], separate: true },
 };
 
 function importSources(downloadDir) {
@@ -49,11 +60,13 @@ function importSources(downloadDir) {
     mkdirSync(to, { recursive: true });
     for (const m of set.models) copyFileSync(join(from, `${m}.glb`), join(to, `${m}.glb`));
     copyFileSync(join(downloadDir, set.kit, "License.txt"), join(to, "License.txt"));
-    // kits keep their shared texture either in Textures/ or next to the models
-    const tex = existsSync(join(from, "Textures", "colormap.png")) ? join(from, "Textures", "colormap.png") : join(from, "colormap.png");
-    mkdirSync(join(to, "Textures"), { recursive: true });
-    copyFileSync(tex, join(to, "Textures", "colormap.png"));
-    if (!existsSync(join(from, "Textures"))) copyFileSync(tex, join(to, "colormap.png"));
+    // kits keep their shared texture either in Textures/ or next to the models (the Nature Kit has none)
+    const tex = existsSync(join(from, "Textures", "colormap.png")) ? join(from, "Textures", "colormap.png") : existsSync(join(from, "colormap.png")) ? join(from, "colormap.png") : null;
+    if (tex) {
+      mkdirSync(join(to, "Textures"), { recursive: true });
+      copyFileSync(tex, join(to, "Textures", "colormap.png"));
+      if (!existsSync(join(from, "Textures"))) copyFileSync(tex, join(to, "colormap.png"));
+    }
   }
 }
 

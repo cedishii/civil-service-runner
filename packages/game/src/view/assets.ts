@@ -26,6 +26,7 @@ export class AssetLibrary {
     const files: [string, (g: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => void][] = [
       ["env.glb", (g) => lib.addKit(g.scene, "")],
       ["props.glb", (g) => lib.addKit(g.scene, "p:")],
+      ["temple.glb", (g) => lib.addKit(g.scene, "t:")],
       ...characterIds.map((id) => [`characters/${id}.glb`, (g: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => lib.characters.set(id, { scene: g.scene, clips: g.animations })] as [string, (g: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => void]),
     ];
     let done = 0;

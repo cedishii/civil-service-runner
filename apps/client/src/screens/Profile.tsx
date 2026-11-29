@@ -69,6 +69,18 @@ export function Profile({ nav }: { nav: Nav }) {
         <Toggle label="Show FPS (performance test)" value={settings.showFps} onChange={(v) => set({ showFps: v })} />
       </div>
 
+      <h2>Audio</h2>
+      <div className="card stack">
+        <label className="lbl">Master volume: {Math.round(settings.masterVolume * 100)}%</label>
+        <input type="range" min={0} max={1} step={0.05} value={settings.masterVolume} onChange={(e) => set({ masterVolume: Number(e.target.value) })} style={{ width: "100%" }} />
+        <label className="lbl">Music: {Math.round(settings.musicVolume * 100)}%</label>
+        <input type="range" min={0} max={1} step={0.05} value={settings.musicVolume} onChange={(e) => set({ musicVolume: Number(e.target.value) })} style={{ width: "100%" }} />
+        <label className="lbl">Sound effects: {Math.round(settings.sfxVolume * 100)}%</label>
+        <input type="range" min={0} max={1} step={0.05} value={settings.sfxVolume} onChange={(e) => set({ sfxVolume: Number(e.target.value) })} style={{ width: "100%" }} />
+        <Toggle label="Mute music" value={settings.musicMuted} onChange={(v) => set({ musicMuted: v })} />
+        <Toggle label="Mute sound effects" value={settings.sfxMuted} onChange={(v) => set({ sfxMuted: v })} />
+      </div>
+
       <h2>Study settings</h2>
       <div className="card stack">
         <label className="lbl">Daily goal: {settings.dailyGoal} questions</label>

@@ -5,7 +5,7 @@ test("mock exam, flashcards, assistant, study plan, shop and profile open withou
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/GPU stall|ReadPixels|favicon/.test(m.text()) && errors.push(m.text()));
   await page.goto("/");
-  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByLabel("Reviewer").selectOption("bundled-cse");
   await page.getByRole("button", { name: "Professional", exact: true }).click();
   await expect(page.getByText("CSE Professional mock")).toBeVisible();

@@ -5,9 +5,22 @@ export const LANE_WIDTH = 2.2;
 export const laneX = (lane: number) => (1 - lane) * LANE_WIDTH;
 
 export const LANE_CHANGE_SEC = 0.12;
-export const JUMP_SEC = 0.7;
-export const JUMP_HEIGHT = 1.5;
-export const SLIDE_SEC = 0.6;
+export const JUMP_SEC = 0.8;
+export const JUMP_HEIGHT = 2.3;
+/** Share of the jump spent rising: a fast, powerful rise and a slightly heavier fall. */
+export const JUMP_RISE = 0.42;
+
+/** Jump height for progress p (0..1): ease-out rise, ease-in fall. */
+export function jumpCurve(p: number, height = JUMP_HEIGHT): number {
+  if (p <= 0 || p >= 1) return 0;
+  if (p < JUMP_RISE) {
+    const k = 1 - p / JUMP_RISE;
+    return height * (1 - k * k);
+  }
+  const q = (p - JUMP_RISE) / (1 - JUMP_RISE);
+  return height * (1 - q * q);
+}
+export const SLIDE_SEC = 0.75;
 export const INPUT_BUFFER_SEC = 0.15;
 
 export const PLAYER_HALF_WIDTH = 0.4;
@@ -41,3 +54,10 @@ export const POWERUP_SEC = 10;
 export const BOARD_SEC = 30;
 export const REVIVE_COST = 100;
 export const MAGNET_RANGE = 5;
+
+// Temple mode: corners every 200-320 m, aligned to the 40 m world stretches the view uses.
+export const JUNCTION_ALIGN = 40;
+/** How far before a corner a swipe in its direction counts as the turn. */
+export const TURN_WINDOW = 24;
+/** Seconds the pursuers stay close after a stumble; a second stumble in that time gets you caught. */
+export const CHASER_SEC = 8;

@@ -44,8 +44,8 @@ export function Home({ nav }: { nav: Nav }) {
           <span className="muted small">{a.stats.dueNext7} more this week</span>
         </div>
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="btn primary grow" onClick={() => nav({ name: "run", reviewerId: last?.id ?? null })}>
-            ▶ Run {last ? `· ${short(last.title)}` : ""}
+          <button className="btn primary grow" onClick={() => nav({ name: "run", reviewerId: last?.id ?? null, mode: (localStorage.getItem("last-mode") as "city" | "temple") ?? "city" })}>
+            ▶ Play
           </button>
           <button className="btn teal" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "practice" })}>
             Practice

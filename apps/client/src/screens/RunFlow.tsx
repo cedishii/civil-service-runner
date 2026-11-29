@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { audio } from "../lib/audio";
 import type { RunResult } from "@app/contracts";
 import { SessionProvider, buildSession } from "@app/learning";
 import type { Nav } from "../App";
@@ -10,7 +11,9 @@ import { checkAchievements, grant } from "../lib/achievements";
 import { characterModel, cosmeticsFor, loadoutFor } from "../lib/catalog";
 
 /** Builds a session pack, runs the game, then shows the knowledge report and run score. */
-export function RunFlow({ reviewerId, nav, use = { headStart: false, scoreBooster: false } }: { reviewerId: string | null; nav: Nav; use?: { headStart: boolean; scoreBooster: boolean } }) {
+export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: false, scoreBooster: false } }: { reviewerId: string | null; nav: Nav; mode?: "city" | "temple"; use?: { headStart: boolean; scoreBooster: boolean } }) {
+  // each mode has its own soundtrack; it keeps playing through revives and "run again"
+  useEffect(() => audio.setMusic(mode), [mode]);
   const settings = useStore((s) => s.settings);
   const profile = useStore((s) => s.profile);
   const [runKey, setRunKey] = useState(0);
@@ -72,8 +75,11 @@ export function RunFlow({ reviewerId, nav, use = { headStart: false, scoreBooste
         cosmetics={cosmeticsFor(profile.equipped)}
         loadout={runLoadout}
         characterModel={characterModel(profile.equipped)}
+        mode={mode}
         onReport={(id) => setReporting(id)}
         onFinish={async (result, walletSpent, perf, boardRidesUsed) => {
+          const newBest = result.distanceM > store.state.profile.bestDistance && result.distanceM > 200;
+          audio.cue(newBest ? "victory" : "gameover");
           await store.finishRun(result, reviewerId, walletSpent, { boardRides: boardRidesUsed, headStart: !!runLoadout.startShield, scoreBooster: (runLoadout.startMultiplier ?? 1) > 1 });
           if (result.guardiansDefeated > 0) await grant(["guardian"]);
           await checkAchievements();

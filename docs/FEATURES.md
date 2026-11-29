@@ -74,6 +74,11 @@ Notes on the as-built implementation:
 | F-76 | Shop with 3D character preview, outfits and accessories | Game | | Tested | 7 | TD-026 |
 | F-77 | Performance: lazy-loaded screens, merged scenery, adaptive resolution, auto quality | Platform | | Implemented | 7 | NFR-1, NFR-2 |
 | F-78 | Visual overhaul: storybook town world, animated characters, lighting, VFX, new HUD, loading screen | Game | | Tested | 7 | TD-028 |
+| F-79 | Ruins Run mode: corners to turn at, rope bridges, pursuers, own scenery and obstacles; mode picker | Game | | Tested | 7 | TD-029 |
+| F-80 | Music: menu and per-mode themes, crossfades, defeat/victory cues, drop-in MP3 files with generated fallback | Game | | Implemented | 7 | TD-029 |
+| F-81 | Sound effects for every action, speed-synced footsteps | Game | | Implemented | 7 | TD-029 |
+| F-82 | Audio settings (master/music/effects volume, mute music/effects), saved | Platform | | Implemented | 7 | TD-029 |
+| F-83 | Higher, weightier jump and a feet-first slide with landing/slide feedback | Game | | Tested | 7 | TD-029 |
 
 ## Details of MVP features
 

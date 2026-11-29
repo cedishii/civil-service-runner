@@ -8,6 +8,11 @@ export function Play({ nav }: { nav: Nav }) {
   const profile = useStore((s) => s.profile);
   useStore((s) => s.events);
   const [use, setUse] = useState({ headStart: false, scoreBooster: false });
+  const [mode, setMode] = useState<"city" | "temple">(() => (localStorage.getItem("last-mode") as "city" | "temple") ?? "city");
+  const pickMode = (m: "city" | "temple") => {
+    setMode(m);
+    localStorage.setItem("last-mode", m);
+  };
   const [reviewerId, setReviewerId] = useState<string | null>(profile.lastReviewerId ?? reviewers[0]?.id ?? null);
   const pool = store.activePool(reviewerId);
   const notebook = errorNotebook(store.questionsOf(reviewerId), store.eventsOf(reviewerId));
@@ -29,7 +34,17 @@ export function Play({ nav }: { nav: Nav }) {
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>▶ Runner</h2>
-        <p className="muted small">Run through answer gates, stop at checkpoints, open knowledge doors, beat guardians. Wrong answers never end your run.</p>
+        <div className="mode-picker" role="radiogroup" aria-label="Game mode">
+          <button role="radio" aria-checked={mode === "city"} className={`mode-card city ${mode === "city" ? "on" : ""}`} onClick={() => pickMode("city")}>
+            <span className="mode-title">Sky Town Dash</span>
+            <span className="mode-sub">3 lanes · carts · market stalls</span>
+          </button>
+          <button role="radio" aria-checked={mode === "temple"} className={`mode-card temple ${mode === "temple" ? "on" : ""}`} onClick={() => pickMode("temple")}>
+            <span className="mode-title">Ruins Run</span>
+            <span className="mode-sub">turn at corners · escape the raiders</span>
+          </button>
+        </div>
+        <p className="muted small">{mode === "city" ? "Dodge across three lanes through the floating town." : "Swipe left or right at corners to turn, or you'll fall. Stumble twice and the raiders catch you."} Wrong answers never end your run.</p>
         {(profile.consumables.headStart > 0 || profile.consumables.scoreBooster > 0) && (
           <div className="small" style={{ margin: "8px 0" }}>
             {profile.consumables.headStart > 0 && (
@@ -45,7 +60,7 @@ export function Play({ nav }: { nav: Nav }) {
           </div>
         )}
         <p className="muted small">🛹 {profile.consumables.boardRides} board rides · double-tap or press B to ride</p>
-        <button className="btn primary block" disabled={!pool.length} onClick={() => nav({ name: "run", reviewerId, use })}>
+        <button className="btn primary block" disabled={!pool.length} onClick={() => nav({ name: "run", reviewerId, use, mode })}>
           Start run
         </button>
       </div>

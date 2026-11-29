@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AnswerFeedback, GameQuestion, QuestionProvider, RunResult } from "@app/contracts";
 import { AssetLibrary, FrameStats, GameView, RunSimulation, WorldView, attachInput, type Cosmetics, type Encounter, type Intent, type Loadout, type Quality } from "@app/game";
 import { QuestionCard } from "../components/QuestionCard";
+import { audio } from "../lib/audio";
 import { RichText } from "../components/RichText";
 
 export interface RunSettings {
@@ -21,6 +22,7 @@ interface Props {
   cosmetics?: Cosmetics;
   loadout?: Loadout;
   characterModel?: string;
+  mode?: "city" | "temple";
 }
 
 interface Hud {
@@ -37,7 +39,7 @@ interface Hud {
 
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
 
-export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a" }: Props) {
+export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a", mode = "city" }: Props) {
   const [assets, setAssets] = useState<AssetLibrary | null | "failed">(() => cachedAssets(characterModel));
   const [progress, setProgress] = useState(0);
   useEffect(() => {
@@ -51,10 +53,10 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
     };
   }, [assets, characterModel]);
   if (!assets) return <LoadingScreen progress={progress} />;
-  return <RunInner {...{ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel }} assets={assets === "failed" ? null : assets} />;
+  return <RunInner {...{ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, mode }} assets={assets === "failed" ? null : assets} />;
 }
 
-function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, assets }: Props & { assets: AssetLibrary | null }) {
+function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, mode = "city", assets }: Props & { assets: AssetLibrary | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<RunSimulation | null>(null);
   const finished = useRef(false);
@@ -83,17 +85,40 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       calmMode: settings.calmMode,
       startQuills: walletQuills,
       loadout,
+      mode,
     });
     simRef.current = sim;
     // end-to-end tests can reach the running simulation (off unless this flag is set)
     if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __sim?: RunSimulation }).__sim = sim;
     // the polished world when assets loaded; the simple procedural view as a fallback
-    const view = assets && cosmetics ? new WorldView(canvas, sim, assets, settings.quality, cosmetics, characterModel ?? "male-a") : new GameView(canvas, sim, settings.quality, cosmetics);
+    const view = assets && cosmetics ? new WorldView(canvas, sim, assets, settings.quality, cosmetics, characterModel ?? "male-a", mode) : new GameView(canvas, sim, settings.quality, cosmetics);
     const resize = () => view.resize(canvas.clientWidth, canvas.clientHeight);
     resize();
     window.addEventListener("resize", resize);
 
+    // sound design: every action has a matching sound, timed to the simulation events
+    const sfx = (e: { type: string; correct?: boolean; reason?: string }) => {
+      switch (e.type) {
+        case "jump": audio.sfx("jump", { volume: 0.7, rate: 1.15 }); break;
+        case "land": audio.sfx("land", { volume: 0.55 }); break;
+        case "slide": audio.sfx("slide", { volume: 0.6 }); break;
+        case "quill": audio.sfx("coin", { volume: 0.35, vary: 0.12 }); break;
+        case "powerup": audio.sfx("powerup", { volume: 0.6 }); break;
+        case "crash": audio.sfx("crash", { volume: 0.8 }); break;
+        case "sideswipe": audio.sfx("crash", { volume: 0.45, rate: 1.3 }); break;
+        case "gateResolved": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.7, vary: 0 }); break;
+        case "answered": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.7, vary: 0 }); break;
+        case "questionShown": audio.sfx("card", { volume: 0.5 }); break;
+        case "boardStart": audio.sfx("board", { volume: 0.55 }); break;
+        case "turn": audio.sfx("turn", { volume: 0.7, rate: 1.2 }); break;
+        case "chaserClose": audio.sfx("wrong", { volume: 0.5, rate: 0.7 }); break;
+        case "shieldUsed": audio.sfx("powerup", { volume: 0.4, rate: 0.8 }); break;
+      }
+    };
+    let stepTimer = 0;
+    let stepIndex = 0;
     const off = sim.on((e) => {
+      sfx(e as { type: string; correct?: boolean });
       switch (e.type) {
         case "gateShown":
           setGate(e.encounter);
@@ -123,6 +148,15 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         case "crash":
           setCanRevive(sim.canRevive());
           break;
+        case "fell":
+          showToast("You fell off the path!", "bad");
+          break;
+        case "caught":
+          showToast("They caught you!", "bad");
+          break;
+        case "chaserClose":
+          showToast("They're right behind you!", "bad");
+          break;
       }
       setState(sim.state);
     });
@@ -141,6 +175,14 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       statsRef.current.add(dt * 1000);
       sim.update(dt);
       view.render(dt);
+      // footsteps follow the running speed (stone in the city, grass in the ruins)
+      if (sim.state === "running" && !sim.jumping && !sim.sliding && !sim.boardActive) {
+        stepTimer -= dt;
+        if (stepTimer <= 0) {
+          stepTimer = 0.36 * Math.sqrt(10 / Math.max(10, sim.speed));
+          audio.sfx(`step-${mode === "temple" ? "grass" : "stone"}-${stepIndex++ % 5}`, { volume: 0.22, vary: 0.1 });
+        }
+      }
       hudTimer += dt;
       if (hudTimer > 0.1) {
         hudTimer = 0;
@@ -313,7 +355,7 @@ function cachedAssets(model: string): AssetLibrary | null {
 
 async function loadAssets(model: string, onProgress: (done: number, total: number) => void): Promise<AssetLibrary> {
   if (assetCache.has(model)) return assetCache.get(model)!;
-  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, [model], onProgress);
+  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, [model, "raider"], onProgress);
   const lib = await pending;
   pending = null;
   assetCache.clear(); // keep one character in memory

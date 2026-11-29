@@ -1,10 +1,11 @@
 import * as THREE from "three";
-import type { RunSimulation, SimEvent } from "../sim/simulation";
+import type { GameMode, Junction, RunSimulation, SimEvent } from "../sim/simulation";
 import type { Entity } from "../sim/track";
 import { laneX } from "../sim/constants";
 import { Rng } from "../sim/rng";
 import { KIT, bake, place, type AssetLibrary, type CharacterRig } from "./assets";
 import { TILE, buildCloud, buildIsland, buildTile } from "./scenery";
+import { buildDeadEnd, buildTempleTile } from "./temple-scenery";
 import { Drifters, Particles, SpeedLines } from "./vfx";
 import { makeLabel, type Cosmetics, type Quality } from "./game-view";
 import { buildBoard } from "./character";
@@ -23,6 +24,11 @@ interface Palette {
   hemiSky: number;
   hemiGround: number;
   sunIntensity: number;
+}
+
+function templePalette(): Palette {
+  // humid late-afternoon jungle: teal sky, warm haze, green bounce light
+  return { top: "#3f7f8c", horizon: "#f2d19a", bottom: "#5c6b4a", sun: "#fff0c8", sunDir: new THREE.Vector3(-0.4, 0.3, 1).normalize(), hemiSky: 0xcfe8d0, hemiGround: 0x6b7a45, sunIntensity: 2.6 };
 }
 
 function paletteFor(c: Cosmetics): Palette {
@@ -83,9 +89,25 @@ export class WorldView {
   private sinceAdjust = 0;
   private off: () => void;
   private quality: Quality;
+  private mode: GameMode;
+  // temple mode: everything is drawn inside a pivot so corners can swing the world round the runner
+  private pivot = new THREE.Group();
+  private world = new THREE.Group();
+  private bend = new THREE.Group();
+  private worldYaw = 0;
+  private deadEnds = new Map<number, THREE.Group>();
+  private pursuers: CharacterRig[] = [];
+  private chaserDist = 16;
+  // animation state
+  private takeoff = 0;
+  private landKick = 0;
+  private slideBlend = 0;
+  private camDip = 0;
+  private landingUntil = 0;
 
-  constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string) {
+  constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string, mode: GameMode = "city") {
     this.quality = quality;
+    this.mode = mode;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
     this.maxRatio = Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1);
     this.ratio = this.maxRatio;
@@ -101,7 +123,10 @@ export class WorldView {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
     pmrem.dispose();
-    const pal = paletteFor(cosmetics);
+    const pal = mode === "temple" ? templePalette() : paletteFor(cosmetics);
+    this.scene.add(this.pivot);
+    this.pivot.add(this.world);
+    this.world.add(this.bend);
     this.scene.fog = new THREE.Fog(new THREE.Color(pal.horizon), 55, 210);
     this.sky = skyDome(pal);
     this.scene.add(this.sky);
@@ -119,10 +144,10 @@ export class WorldView {
 
     // world stretches: a few prebuilt variants, reused by the slots
     const variantCount = quality === "low" ? 3 : 6;
-    for (let v = 0; v < variantCount; v++) this.variants.push(buildTile(lib, v, quality));
+    for (let v = 0; v < variantCount; v++) this.variants.push(mode === "temple" ? buildTempleTile(lib, v, quality) : buildTile(lib, v, quality));
     for (let i = 0; i < SLOTS; i++) {
       const g = new THREE.Group();
-      this.scene.add(g);
+      this.world.add(g);
       this.slots.push({ group: g, index: -1 });
     }
 
@@ -135,7 +160,7 @@ export class WorldView {
       const baseY = -14 + rng.next() * 22;
       obj.position.set(side * (30 + rng.next() * 30), baseY, rng.next() * 320);
       obj.scale.setScalar(0.8 + rng.next() * 0.8);
-      this.scene.add(obj);
+      if (mode === "city") this.scene.add(obj);
       this.islands.push({ obj, phase: rng.next() * 6, baseY });
     }
     const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffe2c4, emissiveIntensity: 0.35 });
@@ -151,6 +176,24 @@ export class WorldView {
     }
 
     // the runner
+    if (mode === "temple") {
+      for (let i = 0; i < 2; i++) {
+        const p = lib.character("raider");
+        p.root.scale.setScalar(CHAR_SCALE * 1.1);
+        // war-paint tint so the raiders never look like the player
+        p.root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          const mat = (m.material as THREE.MeshStandardMaterial).clone();
+          mat.color.set(i ? "#c9644a" : "#b8553f");
+          mat.emissive.set("#3a0d05");
+          m.material = mat;
+        });
+        p.actions["sprint"]?.play();
+        this.scene.add(p.root);
+        this.pursuers.push(p);
+      }
+    }
     this.rig = lib.character(characterId);
     this.rig.root.scale.setScalar(CHAR_SCALE);
     this.scene.add(this.rig.root);
@@ -219,6 +262,26 @@ export class WorldView {
         this.shake = 0.3;
         this.sparks.emit(at, new THREE.Color(0x5ff0dc), 24, { speed: 5, size: 0.35 });
         break;
+      case "jump":
+        this.takeoff = 1;
+        this.dust.emit(new THREE.Vector3(this.sim.x, 0.1, this.sim.z), new THREE.Color(0.92, 0.85, 0.7), 8, { speed: 2, up: 0.4, size: 0.6, life: 0.4, gravity: 1 });
+        this.play("jump", 0.06, true);
+        { const a = this.rig.actions["jump"]; if (a) a.timeScale = 1.6; }
+        break;
+      case "land":
+        this.landKick = 1;
+        this.camDip = 1;
+        this.landingUntil = this.time + 0.16;
+        break;
+      case "slide":
+        this.dust.emit(new THREE.Vector3(this.sim.x, 0.1, this.sim.z + 0.4), new THREE.Color(0.9, 0.82, 0.66), 14, { speed: 3, up: 0.5, size: 0.7, life: 0.45, gravity: 1 });
+        break;
+      case "turn":
+        // the world swings round the runner instead of snapping
+        break;
+      case "caught":
+        this.shake = 0.7;
+        break;
       case "boardStart":
         this.sparks.emit(new THREE.Vector3(this.sim.x, 0.2, this.sim.z), new THREE.Color(0xffffff), 30, { speed: 4, up: 1, size: 0.35 });
         break;
@@ -259,6 +322,7 @@ export class WorldView {
       slot.group.position.z = idx * TILE;
       slot.index = idx;
     }
+    for (const slot of this.slots) this.parentFor(slot.group, slot.index * TILE);
 
     // backdrop drifts and recycles ahead
     for (const isl of this.islands) {
@@ -275,6 +339,7 @@ export class WorldView {
 
     this.updateCharacter(dt);
     this.updateEntities();
+    if (this.mode === "temple") this.updateTemple(dt);
 
     // sun and shadow box follow the runner
     // key light: high and from the side so shadows stay short and fall diagonally behind objects
@@ -292,9 +357,11 @@ export class WorldView {
     const shakeX = (Math.random() - 0.5) * this.shake;
     const shakeY = (Math.random() - 0.5) * this.shake;
     this.shake = Math.max(0, this.shake - dt * 1.6);
-    const camY = 4.3 + sim.y * 0.25;
+    this.camDip = Math.max(0, this.camDip - dt * 4);
+    const dip = Math.sin(this.camDip * Math.PI) * 0.35;
+    const camY = 4.3 + sim.y * 0.3 - dip; // follow jumps only partly so their height reads on screen
     this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - 7.6);
-    this.camera.lookAt(this.camX * 0.45, 1.3 + sim.y * 0.15, pz + 10);
+    this.camera.lookAt(this.camX * 0.45, 1.3 + sim.y * 0.45 - dip * 0.5, pz + 10);
     const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.45 + (sim.boardActive ? 3 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
@@ -307,10 +374,13 @@ export class WorldView {
     const sim = this.sim;
     const root = this.rig.root;
     // state machine driven by the simulation
+    const falling = this.isFalling();
     if (sim.state === "crashed" || sim.state === "over") this.play("die", 0.08, true);
     else if (sim.state !== "running") this.play("idle", 0.25);
-    else if (sim.sliding) this.play("crouch", 0.08);
-    else if (sim.jumping) this.play(sim.y > 0.15 && this.isFalling() ? "fall" : "jump", 0.1, !this.isFalling());
+    else if (sim.sliding) this.play("sit", 0.07); // legs forward: a feet-first slide pose
+    else if (sim.jumping) {
+      if (falling && sim.y < 2.0) this.play("fall", 0.16);
+    } else if (this.time < this.landingUntil) this.play("crouch", 0.05); // landing squat
     else if (sim.boardActive) this.play("idle", 0.15);
     else this.play("sprint", 0.12);
     const sprint = this.rig.actions["sprint"];
@@ -324,15 +394,23 @@ export class WorldView {
     }
     this.wasJumping = sim.jumping;
     this.squash = Math.max(0, this.squash - dt * 5);
-    const sq = Math.sin(this.squash * Math.PI) * 0.12;
+    const sq = Math.sin(this.squash * Math.PI) * 0.16;
+    // stretch at take-off, squash on landing
+    this.takeoff = Math.max(0, this.takeoff - dt * 6);
+    this.landKick = Math.max(0, this.landKick - dt * 5);
+    const stretch = Math.sin(this.takeoff * Math.PI) * 0.14;
 
     // lean into lane changes (from lateral offset to the target lane), never snapping
     const targetLean = THREE.MathUtils.clamp((laneX(sim.lane) - sim.x) * 0.22, -0.35, 0.35);
     this.lean = THREE.MathUtils.damp(this.lean, targetLean, 12, dt);
     const ride = sim.boardActive ? 0.28 : 0;
-    root.position.set(sim.x, sim.y + ride, sim.z);
-    root.rotation.set(sim.sliding ? 0.15 : 0, -this.lean * 0.9, this.lean);
-    root.scale.set(CHAR_SCALE * (1 + sq * 0.6), CHAR_SCALE * (1 - sq), CHAR_SCALE * (1 + sq * 0.6));
+    // slide: lean back into a low, feet-first slide and ease out of it
+    this.slideBlend = THREE.MathUtils.damp(this.slideBlend, sim.sliding ? 1 : 0, 16, dt);
+    const airTilt = sim.jumping ? (this.falling ? 0.12 : -0.18) : 0;
+    root.position.set(sim.x, sim.y + ride - this.slideBlend * 0.18, sim.z);
+    root.rotation.set(-this.slideBlend * 0.55 + airTilt, -this.lean * 0.9, this.lean);
+    root.scale.set(CHAR_SCALE * (1 + sq * 0.6 - stretch * 0.4), CHAR_SCALE * (1 - sq + stretch), CHAR_SCALE * (1 + sq * 0.6 - stretch * 0.4));
+    if (sim.sliding && Math.random() < 0.6) this.dust.emit(new THREE.Vector3(sim.x + (Math.random() - 0.5) * 0.6, 0.08, sim.z - 0.2), new THREE.Color(0.88, 0.8, 0.64), 1, { speed: 1.2, up: 0.3, size: 0.5, life: 0.35, gravity: 0.5 });
     if (this.board) {
       this.board.visible = sim.boardActive && (sim.boardT > 3 || Math.floor(this.time * 8) % 2 === 0);
       this.board.position.set(sim.x, sim.y + 0.12, sim.z);
@@ -361,9 +439,10 @@ export class WorldView {
       if (!obj) {
         obj = this.makeEntity(e);
         this.meshes.set(e.id, obj);
-        this.scene.add(obj);
+        this.world.add(obj);
       }
       obj.position.z = e.z;
+      this.parentFor(obj, e.z);
       if (e.kind === "quill") {
         obj.rotation.y = this.time * 3 + e.id;
         obj.position.y = (e.y ?? 0.35) - 0.25 + Math.sin(this.time * 4 + e.id) * 0.1;
@@ -376,7 +455,7 @@ export class WorldView {
     }
     for (const [id, obj] of this.meshes) {
       if (!seen.has(id)) {
-        this.scene.remove(obj);
+        obj.removeFromParent();
         obj.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
           if (m && m.map && m.userData.ownTexture) {
@@ -389,8 +468,70 @@ export class WorldView {
     }
   }
 
+  /** The next corner ahead that hasn't been passed (temple mode). */
+  private nextJunction(): Junction | undefined {
+    return this.sim.junctions.find((j) => !j.resolved);
+  }
+
+  /**
+   * Temple mode: anything past the next corner is drawn turned 90 degrees around the corner,
+   * so the path visibly bends. Positions stay in path space; only the parent changes.
+   */
+  private parentFor(obj: THREE.Object3D, z: number) {
+    if (this.mode !== "temple") return;
+    const j = this.nextJunction();
+    const beyond = !!j && z >= j.z - 0.001 && obj.userData.kind !== "junction";
+    const want = beyond ? this.bend : this.world;
+    if (obj.parent !== want) want.add(obj);
+    // children of the bend group are positioned relative to the corner
+    const offset = beyond ? j!.z : 0;
+    obj.position.z = z - offset;
+  }
+
+  private passed = new Set<number>();
+  private updateTemple(dt: number) {
+    const sim = this.sim;
+    const j = this.nextJunction();
+    if (j) {
+      this.bend.position.set(0, 0, j.z);
+      this.bend.rotation.y = j.dir === "left" ? Math.PI / 2 : -Math.PI / 2;
+      if (!this.deadEnds.has(j.id)) {
+        const d = buildDeadEnd(this.lib, j.dir);
+        d.position.z = j.z;
+        this.world.add(d);
+        this.deadEnds.set(j.id, d);
+      }
+    }
+    // a corner was just passed: swing the world from the turned view back to straight ahead
+    for (const k of sim.junctions) {
+      if (k.resolved && k.turned && !this.passed.has(k.id)) {
+        this.passed.add(k.id);
+        this.worldYaw = k.dir === "left" ? Math.PI / 2 : -Math.PI / 2;
+        const d = this.deadEnds.get(k.id);
+        d?.removeFromParent();
+        this.deadEnds.delete(k.id);
+      }
+    }
+    this.worldYaw = THREE.MathUtils.damp(this.worldYaw, 0, 7, dt);
+    this.pivot.position.set(sim.x, 0, sim.z);
+    this.pivot.rotation.y = this.worldYaw;
+    this.world.position.set(-sim.x, 0, -sim.z);
+    // pursuers close in after a stumble, then fall back
+    const target = sim.state === "crashed" ? 1.2 : sim.chaser > 0 ? 2.1 + (1 - sim.chaser) * 3.5 : 14;
+    this.chaserDist = THREE.MathUtils.damp(this.chaserDist, target, 2.5, dt);
+    this.pursuers.forEach((p, i) => {
+      p.mixer.update(dt * (0.8 + sim.speed / 22));
+      p.root.position.set(sim.x + (i ? 1.0 : -1.0), 0, sim.z - this.chaserDist - i * 0.9);
+      p.root.visible = this.chaserDist < 13;
+    });
+  }
+
   private makeEntity(e: Entity): THREE.Object3D {
     const lib = this.lib;
+    if (this.mode === "temple") {
+      const t = this.makeTempleEntity(e);
+      if (t) return t;
+    }
     const x = laneX(e.lane);
     const g = new THREE.Group();
     g.position.set(x, 0, e.z);
@@ -484,6 +625,33 @@ export class WorldView {
       }
     }
     return g;
+  }
+
+  /** Temple-themed versions of the obstacles; pickups and gates reuse the shared looks. */
+  private makeTempleEntity(e: Entity): THREE.Object3D | null {
+    const lib = this.lib;
+    const x = laneX(e.lane);
+    const g = new THREE.Group();
+    g.position.set(x, 0, e.z);
+    switch (e.kind) {
+      case "low":
+        g.add(place(lib, "t:log_large", 0, 0, 0, Math.PI / 2, [3.2, 3.6, 3.2]));
+        g.add(place(lib, "t:rock_smallA", 0.7, 0, 0.3, 1, 1.6));
+        return g;
+      case "high":
+        // a toppled column resting across two stumps: slide under
+        g.add(place(lib, "t:stump_old", 1.05, 0, 0, 0, [1.6, 2.2, 1.6]));
+        g.add(place(lib, "t:stump_old", -1.05, 0, 0, 2, [1.6, 2.2, 1.6]));
+        g.add(place(lib, "t:log_large", 0, 1.15, 0, Math.PI / 2, [3.4, 3.4, 3.4]));
+        return g;
+      case "wall":
+        g.add(place(lib, e.id % 2 ? "t:stone_tallA" : "t:statue_obelisk", 0, 0, 0, e.id, e.id % 2 ? 3.4 : [3.4, 2.4, 3.4]));
+        return g;
+      case "junction":
+        return new THREE.Group(); // drawn by the dead end and the bent path
+      default:
+        return null;
+    }
   }
 
   private adaptResolution(dt: number) {

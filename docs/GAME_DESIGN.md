@@ -21,7 +21,8 @@ Pick a reviewer (or "Mixed") → run → meet question encounters → answer →
 
 - Swipe recognised at ≥ 30 px within ≤ 250 ms; direction by the dominant axis.
 - **Input buffer** 150 ms: a swipe slightly before the end of a jump is not lost.
-- Lane change takes 0.12 s, with an eased curve. Jump: 0.6 s airtime, apex 1.4 m. Slide: 0.6 s, hitbox height halved. Swiping down in the air makes a fast drop.
+- Lane change takes 0.12 s, with an eased curve. Jump: 0.8 s airtime, apex 2.3 m, reached at 42% of the jump (fast ease-out rise, heavier ease-in fall). Slide: 0.75 s, hitbox height halved. Swiping down in the air makes a fast drop.
+- **Ruins Run only:** at a corner, swipe toward the turn within 24 m before it. Missing the turn means falling off the path. A sideswipe or a stumble starts the pursuers' chase (8 s); a second one in that time and they catch you.
 - The game auto-pauses when the app is backgrounded, on a phone call, or when the window loses focus.
 
 ## 3. Movement and difficulty
@@ -114,6 +115,15 @@ Rule: quills only, no real money, no random boxes. Nothing in the shop changes q
 - MVP: one environment ("Endless Archive") and one original character with run, jump, slide, land, stumble, win and lose animations.
 - Later: Clockwork Laboratory, Neon Data Grid, Jungle Ruins of Lost Languages, Orbital Library. Any subject can use any environment; we never require a unique world per subject.
 - Style direction: stylized low-poly, soft gradients, warm rim lighting, chunky readable silhouettes (also good for mobile performance).
+
+## 8a. Game modes (as built, TD-029)
+
+| Mode | Setting | Mechanics | Music |
+|---|---|---|---|
+| Sky Town Dash | floating storybook town | 3 lanes, carts, market stalls, bridges | Urban Rush |
+| Ruins Run | jungle ruins on a cliff spine | 3 lanes plus corners to turn at, rope bridges, logs to jump, beams to slide under, standing stones; raiders chase after a stumble | Relic Pursuit |
+
+Both modes share the question encounters, coins, power-ups, boards and progression.
 
 ## 9. Game modes roadmap
 

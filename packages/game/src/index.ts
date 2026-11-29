@@ -1,5 +1,5 @@
 export { RunSimulation } from "./sim/simulation";
-export type { BoardAbility, Encounter, Intent, Loadout, SimEvent, SimOptions, SimState } from "./sim/simulation";
+export type { BoardAbility, Encounter, GameMode, Intent, Junction, Loadout, SimEvent, SimOptions, SimState } from "./sim/simulation";
 export * as constants from "./sim/constants";
 export type { Entity, EntityKind } from "./sim/track";
 export { GameView, type Accessory, type Cosmetics, type Quality } from "./view/game-view";

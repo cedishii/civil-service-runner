@@ -2,7 +2,7 @@ import { Rng } from "./rng";
 
 export type ObstacleKind = "low" | "high" | "wall" | "cart";
 export type PickupKind = "quill" | "magnet" | "shield" | "double";
-export type MarkerKind = "gate" | "checkpoint" | "door";
+export type MarkerKind = "gate" | "checkpoint" | "door" | "junction";
 export type EntityKind = ObstacleKind | PickupKind | MarkerKind;
 
 export interface Entity {
@@ -78,6 +78,8 @@ export class TrackGenerator {
   /** World z where the next chunk starts. */
   cursor = 30; // a little empty run-up at the start
   private sincePowerup = 0;
+  /** Temple mode has no rolling carts. */
+  allowCarts = true;
 
   constructor(seed: string) {
     this.rng = new Rng(seed + ":track");
@@ -89,7 +91,7 @@ export class TrackGenerator {
 
   /** Append one obstacle chunk for the given tier. */
   chunk(tier: 1 | 2 | 3): Entity[] {
-    const options = TEMPLATES.filter((t) => t.tier <= tier);
+    const options = TEMPLATES.filter((t) => t.tier <= tier && (this.allowCarts || !t.rows.some((r) => r.items.some((i) => i.kind === "cart"))));
     const tpl = this.rng.pick(options);
     const mirror = this.rng.next() < 0.5;
     const out: Entity[] = [];

@@ -12,8 +12,11 @@ import {
   GATE_PROMPT_DISTANCE,
   INPUT_BUFFER_SEC,
   INVULNERABLE_SEC,
-  JUMP_HEIGHT,
   JUMP_SEC,
+  jumpCurve,
+  JUNCTION_ALIGN,
+  TURN_WINDOW,
+  CHASER_SEC,
   LANE_CHANGE_SEC,
   LANE_WIDTH,
   MAGNET_RANGE,
@@ -66,6 +69,13 @@ export type SimEvent =
   | { type: "questionShown"; encounter: Encounter; question: GameQuestion }
   | { type: "answered"; encounter: Encounter; correct: boolean; feedback: AnswerFeedback }
   | { type: "guardianResult"; defeated: boolean; correct: number; total: number }
+  | { type: "jump" }
+  | { type: "land" }
+  | { type: "slide" }
+  | { type: "turn"; dir: "left" | "right" }
+  | { type: "fell" }
+  | { type: "chaserClose" }
+  | { type: "caught" }
   | { type: "boardStart"; ability: BoardAbility }
   | { type: "boardEnd"; reason: "time" | "crash" }
   | { type: "over"; result: RunResult };
@@ -86,6 +96,17 @@ export interface Loadout {
   startMultiplier?: number;
 }
 
+/** Game modes share the simulation; each adds its own rules. */
+export type GameMode = "city" | "temple";
+
+export interface Junction {
+  id: number;
+  z: number;
+  dir: "left" | "right";
+  turned: boolean;
+  resolved: boolean;
+}
+
 export interface SimOptions {
   seed: string;
   provider: QuestionProvider;
@@ -95,6 +116,8 @@ export interface SimOptions {
   calmMode?: boolean; // every question becomes a checkpoint
   startQuills?: number; // wallet balance available for revive
   loadout?: Loadout;
+  /** "city" (lanes, carts) or "temple" (corners to turn at, pursuers). Default city. */
+  mode?: GameMode;
   now?: () => number; // ms clock, injectable for tests
 }
 
@@ -134,6 +157,12 @@ export class RunSimulation {
   boardChargesLeft = 0;
   boardChargesUsed = 0;
   readonly loadout: Loadout;
+  readonly mode: GameMode;
+  // temple mode
+  junctions: Junction[] = [];
+  private nextJunctionZ = 240;
+  /** 1 = pursuers right behind you, decays to 0. */
+  chaser = 0;
   revived = false;
   guardiansDefeated = 0;
   private walletForRevive: number;
@@ -172,6 +201,8 @@ export class RunSimulation {
     this.startedAt = this.now();
     this.nextEncounterZ = 150;
     this.loadout = opts.loadout ?? {};
+    this.mode = opts.mode ?? "city";
+    this.track.allowCarts = this.mode === "city";
     this.boardChargesLeft = this.loadout.board ? (this.loadout.boardCharges ?? 0) : 0;
     if (this.loadout.startShield) this.shield = true;
     if (this.loadout.startMultiplier) this.multiplier = Math.min(5, Math.max(1, this.loadout.startMultiplier));
@@ -195,6 +226,14 @@ export class RunSimulation {
     if (intent === "board") {
       this.startBoard();
       return;
+    }
+    if (this.mode === "temple" && (intent === "left" || intent === "right")) {
+      const j = this.junctions.find((k) => !k.resolved && k.z - this.z < TURN_WINDOW && k.z - this.z > -0.5);
+      if (j && !j.turned && j.dir === intent) {
+        j.turned = true;
+        this.emit({ type: "turn", dir: intent });
+        return;
+      }
     }
     if (!this.tryApply(intent)) this.buffered = { intent, age: 0 };
   }
@@ -344,7 +383,8 @@ export class RunSimulation {
       if (p >= 1) {
         this.jumpT = -1;
         this.y = 0;
-      } else this.y = 4 * JUMP_HEIGHT * (this.boardT > 0 && this.loadout.board?.ability === "high_jump" ? 1.6 : 1) * p * (1 - p);
+        this.emit({ type: "land" });
+      } else this.y = jumpCurve(p) * (this.boardT > 0 && this.loadout.board?.ability === "high_jump" ? 1.5 : 1);
     }
     if (this.slideT >= 0) {
       this.slideT += dt;
@@ -358,6 +398,20 @@ export class RunSimulation {
     // carts only start rolling when close, so they stay inside their own chunk
     for (const e of this.entities) if (e.vz && e.z - this.z < CART_WAKE_DISTANCE) e.z += e.vz * dt;
 
+    if (this.mode === "temple") {
+      this.chaser = Math.max(0, this.chaser - dt / CHASER_SEC);
+      for (const j of this.junctions) {
+        if (j.resolved || this.z < j.z) continue;
+        j.resolved = true;
+        if (!j.turned) {
+          // ran straight off the edge of the path
+          this.state = "crashed";
+          this.emit({ type: "fell" });
+          this.emit({ type: "crash" });
+          return;
+        }
+      }
+    }
     this.updateEncounters();
     this.collide();
     this.fillTrack();
@@ -381,6 +435,7 @@ export class RunSimulation {
         if (this.jumpT >= 0) return false;
         this.slideT = -1;
         this.jumpT = 0;
+        this.emit({ type: "jump" });
         return true;
       case "board":
         return this.startBoard() || true;
@@ -391,6 +446,7 @@ export class RunSimulation {
           this.y = 0;
         }
         this.slideT = 0;
+        this.emit({ type: "slide" });
         return true;
     }
   }
@@ -434,6 +490,7 @@ export class RunSimulation {
         this.stumbleT = STUMBLE_SEC;
         this.invulnT = 0.4;
         this.emit({ type: "sideswipe" });
+        if (this.chaserStumble()) return;
         continue;
       }
       this.collisions++;
@@ -455,6 +512,20 @@ export class RunSimulation {
       this.emit({ type: "crash" });
       return;
     }
+  }
+
+  /** Temple mode: returns true when the pursuers catch the runner. */
+  private chaserStumble(): boolean {
+    if (this.mode !== "temple") return false;
+    if (this.chaser > 0) {
+      this.state = "crashed";
+      this.emit({ type: "caught" });
+      this.emit({ type: "crash" });
+      return true;
+    }
+    this.chaser = 1;
+    this.emit({ type: "chaserClose" });
+    return false;
   }
 
   private collect(e: Entity) {
@@ -488,6 +559,7 @@ export class RunSimulation {
     } else {
       this.multiplier = 1;
       this.stumbleT = kind === "gate" || kind === "gauntlet" ? STUMBLE_SEC : 0;
+      if (this.stumbleT > 0) this.chaserStumble();
     }
   }
 
@@ -563,6 +635,21 @@ export class RunSimulation {
 
   private fillTrack() {
     while (this.track.cursor < this.z + HORIZON) {
+      if (this.mode === "temple" && this.track.cursor >= this.nextJunctionZ) {
+        // corners sit on a 40 m boundary with a clear run-up and run-out
+        let pad = (JUNCTION_ALIGN - (this.track.cursor % JUNCTION_ALIGN)) % JUNCTION_ALIGN;
+        if (pad < 24) pad += JUNCTION_ALIGN;
+        this.track.calm(pad);
+        const z = this.track.cursor;
+        const dir = this.rng.next() < 0.5 ? "left" : "right";
+        const j: Junction = { id: this.track.newId(), z, dir, turned: false, resolved: false };
+        this.junctions.push(j);
+        this.entities.push({ id: j.id, kind: "junction", lane: 1, z, encounterId: j.id });
+        this.track.calm(24);
+        this.nextJunctionZ = this.track.cursor + this.rng.int(200, 320);
+        if (this.spacing && this.nextEncounterZ < this.track.cursor + 40) this.nextEncounterZ = this.track.cursor + 40;
+        continue;
+      }
       if (this.spacing && this.track.cursor >= this.nextEncounterZ) {
         this.placeEncounter();
         this.nextEncounterZ = this.track.cursor + this.rng.int(this.spacing[0], this.spacing[1]);

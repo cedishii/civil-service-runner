@@ -2,6 +2,19 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-29
+
+### Added
+- **Ruins Run**, a second game mode: a winding stone path through jungle ruins with rope bridges, corners you must turn at (swipe left/right) or fall, raiders who chase you after a stumble and catch you on the second, and its own obstacles and scenery. Modes are picked on the Play screen; the last choice is remembered.
+- Music: a menu theme, a theme per game mode and defeat/victory cues, with crossfades between screens and no restart on revive. Built-in generated music plays until you add your own MP3s (see docs/AUDIO.md, with AI prompts and export settings).
+- Sound effects for jump, landing, slide, coins, power-ups, crashes, buttons, corners, answers and rhythmic footsteps (Kenney, CC0).
+- Audio settings: master, music and effects volume, mute music, mute effects; saved on the device.
+
+### Changed
+- Jumps are higher (2.3 m apex, 0.8 s) with a fast rise and a heavier fall, a takeoff stretch, an airborne pose, and a landing squat with camera dip and dust.
+- The slide is a low feet-first slide with a lean back, smooth blend in and out, and a dust trail.
+- The home screen button now just says "Play".
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

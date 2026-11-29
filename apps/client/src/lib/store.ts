@@ -4,6 +4,7 @@ import type { AnswerEvent, AnswerInput, EncounterKind, Question, RunResult, Stud
 import { makeScheduler, ratingFor, type FsrsCard, type Scheduler } from "@app/learning";
 import type { Grade } from "ts-fsrs";
 import { isActive } from "@app/questions";
+import { audio } from "./audio";
 
 export interface Reviewer {
   id: string;
@@ -62,6 +63,11 @@ export interface Settings {
   freeModel: string; // empty = provider default
   freeBaseUrl: string; // for "custom"
   aiDoubleCheck: boolean;
+  masterVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
+  musicMuted: boolean;
+  sfxMuted: boolean;
 }
 
 export interface Profile {
@@ -125,6 +131,11 @@ const DEFAULT_SETTINGS: Settings = {
   freeModel: "",
   freeBaseUrl: "",
   aiDoubleCheck: true,
+  masterVolume: 0.8,
+  musicVolume: 0.6,
+  sfxVolume: 0.8,
+  musicMuted: false,
+  sfxMuted: false,
 };
 const DEFAULT_PROFILE: Profile = {
   xp: 0,
@@ -470,6 +481,7 @@ function reviveCard(c: FsrsCard): FsrsCard {
 }
 
 function applySettingsToDocument(s: Settings) {
+  audio.configure(s);
   if (typeof document === "undefined") return;
   document.documentElement.style.setProperty("--scale", String(s.textScale));
   document.documentElement.classList.toggle("reduced-motion", s.reducedMotion);
