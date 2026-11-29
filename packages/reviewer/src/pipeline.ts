@@ -20,6 +20,8 @@ export interface ProcessDeps {
   /** OCR one rendered page of a scanned PDF. */
   ocrPdfPage?: (data: ArrayBuffer, pageNo: number) => Promise<{ text: string; confidence: number }>;
   llm?: LlmClient;
+  /** Independently re-check each AI question (costs one request per question). Default true. */
+  verify?: boolean;
   isNode?: boolean;
 }
 
@@ -223,7 +225,12 @@ export async function processDocument(input: ProcessInput, deps: ProcessDeps, on
         for (const d of drafts) {
           const srcChunk = d.sources[0]?.chunkId;
           let checked = validateQuestion(d, srcChunk ? (chText.get(srcChunk) ?? "") : lessonChunks.map((c) => c.text).join("\n"), qualityByPage.get(d.sources[0]?.page ?? 0) ?? 1).question;
-          if (deps.llm && d.generation?.provider !== "local" && checked.validationStatus !== "failed_validation") checked = await blindVerify(deps.llm, checked, chText.get(srcChunk ?? "") ?? "");
+          if (deps.llm && d.generation?.provider !== "local" && checked.validationStatus !== "failed_validation") {
+            if (deps.verify === false) {
+              // without an independent check an AI question is never auto-validated
+              if (checked.validationStatus === "validated") checked = { ...checked, validationStatus: "needs_review", validationNotes: [...(checked.validationNotes ?? []), "Not independently checked (double-check is off)."] };
+            } else checked = await blindVerify(deps.llm, checked, chText.get(srcChunk ?? "") ?? "");
+          }
           qs.push(checked);
           generated++;
         }

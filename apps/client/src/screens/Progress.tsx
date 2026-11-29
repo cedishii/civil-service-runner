@@ -39,7 +39,7 @@ export function Progress({ nav }: { nav: Nav }) {
       <div className="card row spread">
         <div><div className="muted small">Study time</div><strong>{a.stats.studyMinutes} min</strong></div>
         <div><div className="muted small">Game time</div><strong>{Math.round(profile.gameMs / 60000)} min</strong></div>
-        <div><div className="muted small">Streak</div><strong>{a.stats.streakDays} days</strong></div>
+        <div><div className="muted small">Streak</div><strong>{a.stats.streakDays} day{a.stats.streakDays === 1 ? "" : "s"}</strong></div>
         <div><div className="muted small">Due</div><strong>{a.stats.dueToday} today</strong></div>
       </div>
 

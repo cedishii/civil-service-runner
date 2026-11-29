@@ -32,6 +32,9 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-022 | Local-first storage (IndexedDB); Supabase sync waits for an owner-created project (amends TD-005) | Accepted |
 | TD-023 | Bundled Civil Service content from Mock Reviewer PH (MIT) plus original Math Starter | Accepted |
 | TD-024 | Android builds use Capacitor 8 with a portable JDK 21 | Accepted |
+| TD-025 | Free AI providers with the user's own key (Groq default, OpenRouter, Gemini, any OpenAI-compatible API) | Accepted |
+| TD-026 | Runner-style shop: characters, boards with abilities, power-up upgrades, consumables (quills only) | Accepted |
+| TD-027 | Mastery counts a question's recall only while its latest answer is correct | Accepted |
 
 ---
 
@@ -220,3 +223,21 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 
 - **Date:** 2026-11-29 · **Status:** Accepted
 - **Decision:** Capacitor 8 requires JDK 21. A portable Temurin JDK 21 lives in `C:\Users\cedri\dev\jdk-21` and is used only for Gradle (`JAVA_HOME` set per build). The system JDK 17 is untouched.
+
+## TD-025: Free AI providers with the user's own key
+
+- **Date:** 2026-11-29 · **Status:** Accepted (owner asked "can't we use free APIs?")
+- **Context:** Paid Claude generation needs a server and a budget. Several providers offer free tiers with OpenAI-compatible chat APIs. Research (RESEARCH §4.10): Groq's free tier does not train on or permanently keep inputs and offers zero data retention; OpenRouter `:free` models allow 20 requests/minute and 50/day (1,000/day after a one-time $10 top-up); Gemini's free tier may use requests for training.
+- **Decision:** `OpenAiCompatibleClient` in `packages/reviewer` implements `LlmClient` for any OpenAI-compatible endpoint, with presets for Groq (default), OpenRouter and Gemini. JSON replies are requested and parsed tolerantly. Requests are paced under free-tier per-minute limits, and 429s are retried honouring `Retry-After`. The user pastes their own free key in Profile; it is stored only on the device, sent only to that provider, and left out of data exports. The Gemini preset shows a training warning. A "double-check each AI question" switch trades quota for the independent verification; with it off, AI questions are never auto-validated. The paid proxy (TD-007) stays available as "My own AI server".
+- **Trade-off:** A key on the device is fine for the owner's personal use but must not ship in a public build. Public releases should use the proxy.
+
+## TD-026: Runner-style shop
+
+- **Date:** 2026-11-29 · **Status:** Accepted (owner: "like Subway Surfers, just changes skins, tools etc.")
+- **Decision:** The genre's shop structure, with original items and names: characters and outfits (accent colour plus accessory: glasses, cap, headphones, hood, crown); boards ("tools") ridden for 30 s with a double-tap or B, which absorb one crash, with abilities (high jump, never stumble, quill magnet); power-up upgrades (magnet and double quills, 10 s → 25 s over 5 levels); consumables (board rides, head start shield, ×2 score booster); trails; worlds. Everything costs quills earned in play. There are no loot boxes or real money, and nothing touches questions, hints or mastery (spec 3.5).
+
+## TD-027: Mastery after wrong answers
+
+- **Date:** 2026-11-29 · **Status:** Accepted · **Amends:** TD-011
+- **Context:** Screenshots showed 100% mastery next to 73% accuracy. FSRS rates recall near 100% right after any review, even a wrong one.
+- **Decision:** A question's predicted recall counts toward topic mastery only while its latest answer is correct; otherwise it counts 0.

@@ -1,14 +1,21 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RunSimulation } from "../sim/simulation";
 import type { Entity } from "../sim/track";
 import { LANE_WIDTH, laneX } from "../sim/constants";
 import { Rng } from "../sim/rng";
+import { buildBoard, buildCharacter, poseLimbs, type Limbs } from "./character";
 
 export type Quality = "low" | "medium" | "high";
 
 /** Cosmetic choices only; they never change gameplay or learning. */
+export type Accessory = "none" | "cap" | "headphones" | "glasses" | "hood" | "crown";
 export interface Cosmetics {
   body: string;
+  accent?: string;
+  skin?: string;
+  accessory?: Accessory;
+  board?: string | null; // board colour, when a board is equipped
   trail: string | null;
   sky: string;
   fog: string;
@@ -45,6 +52,7 @@ export class GameView {
   private tiles: THREE.Group[] = [];
   private player: THREE.Group;
   private playerBody: THREE.Mesh;
+  private limbs: Limbs;
   private meshes = new Map<number, THREE.Object3D>();
   private quills: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
@@ -52,15 +60,23 @@ export class GameView {
   private mat: Record<string, THREE.Material>;
   private gateLabelCache = new Map<number, THREE.Mesh[]>();
   private time = 0;
+  // adaptive resolution: lower the render scale when frames are slow, raise it when there is headroom
+  private maxRatio = 1;
+  private ratio = 1;
+  private frameAvg = 16.7;
+  private sinceAdjust = 0;
   private camX = 0;
   private sim: RunSimulation;
   private trail: THREE.InstancedMesh | null = null;
+  private board: THREE.Group | null = null;
   private trailPoints: THREE.Vector3[] = [];
 
   constructor(canvas: HTMLCanvasElement, sim: RunSimulation, quality: Quality = "medium", cosmetics: Cosmetics = DEFAULT_COSMETICS) {
     this.sim = sim;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1));
+    this.maxRatio = Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1);
+    this.ratio = this.maxRatio;
+    this.renderer.setPixelRatio(this.ratio);
     this.renderer.setClearColor(cosmetics.sky);
     this.scene.fog = new THREE.Fog(cosmetics.fog, 40, 150);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 220);
@@ -103,49 +119,49 @@ export class GameView {
       towerDark: std(0x3a4170),
     };
 
-    // bridge tiles with side "book towers"
+    // bridge tiles with side "book towers": each tile is merged into one mesh per material
+    // (about 3 draw calls per tile instead of ~20)
     const rng = new Rng("scenery");
+    const deckGeo = new THREE.BoxGeometry(LANE_WIDTH * 3 + 1, 0.4, TILE).translate(0, -0.2, TILE / 2);
     for (let i = 0; i < TILE_COUNT; i++) {
       const g = new THREE.Group();
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 3 + 1, 0.4, TILE), this.mat.bridge);
-      deck.position.set(0, -0.2, TILE / 2);
-      g.add(deck);
+      g.add(new THREE.Mesh(deckGeo, this.mat.bridge));
+      const edges: THREE.BufferGeometry[] = [];
+      const light: THREE.BufferGeometry[] = [];
+      const dark: THREE.BufferGeometry[] = [];
       for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, TILE), this.mat.edge);
-        rail.position.set(side * (LANE_WIDTH * 1.5 + 0.5), 0.1, TILE / 2);
-        g.add(rail);
+        edges.push(new THREE.BoxGeometry(0.3, 0.5, TILE).translate(side * (LANE_WIDTH * 1.5 + 0.5), 0.1, TILE / 2));
         if (quality !== "low") {
           for (let k = 0; k < 4; k++) {
             const h = 3 + rng.next() * 14;
-            const t = new THREE.Mesh(this.geo.tower, rng.next() < 0.5 ? this.mat.tower : this.mat.towerDark);
-            t.scale.set(2 + rng.next() * 3, h, 2 + rng.next() * 3);
-            t.position.set(side * (9 + rng.next() * 10), h / 2 - 6, k * 10 + rng.next() * 6);
-            g.add(t);
+            const w = 2 + rng.next() * 3;
+            const d = 2 + rng.next() * 3;
+            const box = new THREE.BoxGeometry(w, h, d).translate(side * (9 + rng.next() * 10), h / 2 - 6, k * 10 + rng.next() * 6);
+            (rng.next() < 0.5 ? light : dark).push(box);
           }
         }
       }
-      for (const lx of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) {
-        const line = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, TILE), this.mat.edge);
-        line.position.set(lx, 0.01, TILE / 2);
-        g.add(line);
-      }
+      for (const lx of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) edges.push(new THREE.BoxGeometry(0.06, 0.02, TILE).translate(lx, 0.01, TILE / 2));
+      g.add(new THREE.Mesh(mergeGeometries(edges)!, this.mat.edge));
+      if (light.length) g.add(new THREE.Mesh(mergeGeometries(light)!, this.mat.tower));
+      if (dark.length) g.add(new THREE.Mesh(mergeGeometries(dark)!, this.mat.towerDark));
+      for (const geo of [...edges, ...light, ...dark]) geo.dispose();
       g.position.z = i * TILE;
       this.scene.add(g);
       this.tiles.push(g);
     }
 
-    // player: original courier figure made of simple shapes
-    this.player = new THREE.Group();
-    this.playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 8), std(new THREE.Color(cosmetics.body).getHex()));
-    this.playerBody.position.y = 0.95;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), std(0xf2c9a0));
-    head.position.y = 1.65;
-    const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.25), std(COLORS.brass));
-    satchel.position.set(0.25, 0.95, -0.3);
-    const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.7), std(COLORS.coral));
-    scarf.position.set(-0.1, 1.42, -0.4);
-    this.player.add(this.playerBody, head, satchel, scarf);
+    // player: original courier figure made of simple shapes (shared with the shop preview)
+    const built = buildCharacter(cosmetics);
+    this.player = built.group;
+    this.playerBody = built.body;
+    this.limbs = built.limbs;
     this.scene.add(this.player);
+    if (cosmetics.board) {
+      this.board = buildBoard(cosmetics.board);
+      this.board.visible = false;
+      this.scene.add(this.board);
+    }
 
     if (cosmetics.trail && quality !== "low") {
       const tm = new THREE.MeshBasicMaterial({ color: cosmetics.trail, transparent: true, opacity: 0.55 });
@@ -170,6 +186,7 @@ export class GameView {
   render(dt: number) {
     const sim = this.sim;
     this.time += dt;
+    this.adaptResolution(dt);
     const pz = sim.z;
 
     // recycle bridge tiles
@@ -179,10 +196,19 @@ export class GameView {
     this.player.position.set(sim.x, sim.y, pz);
     const running = sim.state === "running";
     const bob = running && !sim.jumping ? Math.abs(Math.sin(this.time * 14)) * 0.08 : 0;
-    this.playerBody.scale.y = sim.sliding ? 0.45 : 1;
+    this.playerBody.scale.y = sim.sliding ? 0.45 : 0.85;
+    poseLimbs(this.limbs, this.time, !running ? "idle" : sim.jumping ? "jump" : sim.sliding ? "slide" : sim.boardActive ? "idle" : "run");
     this.player.position.y += bob;
     this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, (laneX(sim.lane) - sim.x) * -0.25, 0.3);
     this.player.rotation.x = sim.sliding ? -0.5 : 0;
+
+    // board ride (blinks in the last 3 seconds)
+    if (this.board) {
+      const riding = sim.boardActive;
+      this.board.visible = riding && (sim.boardT > 3 || Math.floor(this.time * 8) % 2 === 0);
+      this.board.position.set(sim.x, sim.y + 0.05, pz);
+      if (riding) this.player.position.y += 0.15;
+    }
 
     // cosmetic trail
     if (this.trail) {
@@ -233,11 +259,40 @@ export class GameView {
     for (const [id, obj] of this.meshes) {
       if (!seen.has(id)) {
         this.scene.remove(obj);
+        obj.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+          if (m && m.map) {
+            m.map.dispose();
+            m.dispose();
+          }
+        });
         this.meshes.delete(id);
         this.gateLabelCache.delete(id);
       }
     }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private adaptResolution(dt: number) {
+    if (dt <= 0 || dt > 0.25) return;
+    this.frameAvg = this.frameAvg * 0.95 + dt * 1000 * 0.05;
+    this.sinceAdjust += dt;
+    if (this.sinceAdjust < 2) return;
+    let next = this.ratio;
+    if (this.frameAvg > 19 && this.ratio > 0.6) next = Math.max(0.6, this.ratio - 0.15);
+    else if (this.frameAvg < 13 && this.ratio < this.maxRatio) next = Math.min(this.maxRatio, this.ratio + 0.1);
+    if (next !== this.ratio) {
+      this.ratio = next;
+      const size = this.renderer.getSize(new THREE.Vector2());
+      this.renderer.setPixelRatio(next);
+      this.renderer.setSize(size.x, size.y, false);
+      this.sinceAdjust = 0;
+    }
+  }
+
+  /** Current render scale (for the FPS overlay). */
+  get renderScale(): number {
+    return this.ratio;
   }
 
   private makeEntity(e: Entity): THREE.Object3D {

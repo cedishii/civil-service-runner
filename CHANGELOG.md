@@ -2,6 +2,23 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-11-29
+
+### Added
+- Free AI questions with your own key: Groq, OpenRouter, Gemini or any OpenAI-compatible API, paced for free-tier limits, with an optional double-check.
+- Runner-style shop: characters with outfits and accessories, boards you ride (absorb a crash; high jump, steady or magnet), power-up upgrades, consumables (board rides, head start, score booster), trails and worlds, with a 3D preview.
+- Animated arms and legs on the runner.
+- Screenshots in docs/screenshots.
+
+### Changed
+- Faster start: heavy screens, the 3D engine, import parsers and bundled questions load only when needed (main bundle 1,005 KB → 590 KB).
+- Smoother play on weak phones: merged scenery (fewer draw calls), adaptive render resolution, graphics quality picked from the device.
+
+### Fixed
+- Topic mastery no longer shows 100% right after wrong answers.
+- Gate answer labels no longer leak GPU memory.
+- The gate question banner no longer covers the quill counter.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

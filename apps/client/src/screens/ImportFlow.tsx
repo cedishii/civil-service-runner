@@ -4,6 +4,7 @@ import type { Nav } from "../App";
 import { ACCEPT, browserDeps } from "../lib/import";
 import { store, useStore, type DocumentRecord } from "../lib/store";
 import { checkAchievements } from "../lib/achievements";
+import { aiClient, aiLabel } from "../lib/ai";
 
 type Phase = { name: "pick" } | { name: "confirm"; file: File } | { name: "processing"; file: File; progress: Progress | null } | { name: "done"; doc: DocumentRecord; result: ProcessResult } | { name: "error"; message: string };
 
@@ -37,7 +38,7 @@ export function ImportFlow({ reviewerId, nav }: { reviewerId: string; nav: Nav }
     try {
       const result = await processDocument(
         { data, filename: file.name, mime: file.type, reviewerId, reviewerTitle: reviewer.title, documentId: docId, questionsPerChapter: perChapter, existing: store.questionsOf(reviewerId), onlyChapters },
-        browserDeps(settings.aiEndpoint),
+        browserDeps(settings),
         (p) => setPhase({ name: "processing", file, progress: p }),
       );
       await store.saveQuestions(result.questions);
@@ -78,7 +79,7 @@ export function ImportFlow({ reviewerId, nav }: { reviewerId: string; nav: Nav }
             <input ref={inputRef} type="file" accept={ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setPhase(f.size > MAX_BYTES ? { name: "error", message: `The file is ${(f.size / 1048576).toFixed(0)} MB; the limit is 100 MB.` } : { name: "confirm", file: f }); }} />
             <button className="btn primary block" onClick={() => inputRef.current?.click()}>Choose a file</button>
           </div>
-          <p className="muted small">{settings.aiEndpoint ? "AI generation is on: chapter text is sent to your AI endpoint." : "Processing happens entirely on this device with the built-in generator. You can add an AI endpoint in Profile for richer questions."}</p>
+          <p className="muted small">{aiClient(settings) ? `AI questions: ${aiLabel(settings)}. Chapter text is sent to it; the rest stays on this device.` : "Processing happens entirely on this device with the built-in generator. Add a free AI key in Profile for richer questions."}</p>
         </>
       )}
 

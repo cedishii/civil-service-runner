@@ -2,6 +2,13 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-29 (evening): free AI, shop, performance, screenshots
+
+- Added free AI providers with the user's own key (TD-025) and a runner-style shop with boards, upgrades and consumables (TD-026).
+- Optimised: lazy-loaded heavy screens and bundled data (main bundle 1,005 → 590 KB), merged scenery, adaptive resolution, auto quality, texture leak fix. Added animated limbs.
+- Screenshot review found and fixed a mastery bug (TD-027), a banner overlap and a missing swatch.
+- 69 unit tests and 4 Playwright tests pass; APK rebuilt. The phone performance gate is still unmeasured.
+
 ## 2026-11-29 (later): Phases 1–5 built, most of 6–7
 
 **Context:** the owner approved every Phase 0 recommendation and asked for all phases to be built without further questions, and for free reviewer material from GitHub and elsewhere.

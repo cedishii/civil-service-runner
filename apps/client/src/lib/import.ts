@@ -2,7 +2,9 @@ import * as pdfjs from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import mammoth from "mammoth";
 import JSZip from "jszip";
-import { HttpLlmClient, type ProcessDeps } from "@app/reviewer";
+import type { ProcessDeps } from "@app/reviewer";
+import type { Settings } from "./store";
+import { aiClient } from "./ai";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -31,7 +33,7 @@ export async function renderPdfPage(data: ArrayBuffer, pageNo: number, scale = 2
   return canvas;
 }
 
-export function browserDeps(aiEndpoint: string): ProcessDeps {
+export function browserDeps(settings: Settings): ProcessDeps {
   return {
     pdfjs: pdfjs as never,
     mammoth: mammoth as never,
@@ -47,7 +49,8 @@ export function browserDeps(aiEndpoint: string): ProcessDeps {
       const r = await w.recognize(canvas);
       return { text: r.data.text, confidence: r.data.confidence };
     },
-    llm: aiEndpoint ? new HttpLlmClient(aiEndpoint) : undefined,
+    llm: aiClient(settings),
+    verify: settings.aiDoubleCheck,
   };
 }
 

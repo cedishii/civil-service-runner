@@ -22,7 +22,16 @@ export function attachInput(target: HTMLElement, onIntent: (i: Intent) => void, 
     else onIntent(dy < 0 ? "jump" : "slide");
     start = null; // one intent per swipe
   };
-  const up = () => {
+  let lastTap = 0;
+  const up = (e: PointerEvent) => {
+    // a quick tap (no swipe) twice within 300 ms rides the board
+    if (start && e.pointerId === start.id && performance.now() - start.t < 200) {
+      const now = performance.now();
+      if (now - lastTap < 300) {
+        onIntent("board");
+        lastTap = 0;
+      } else lastTap = now;
+    }
     start = null;
   };
   const key = (e: KeyboardEvent) => {
@@ -37,6 +46,7 @@ export function attachInput(target: HTMLElement, onIntent: (i: Intent) => void, 
       Space: "jump",
       ArrowDown: "slide",
       KeyS: "slide",
+      KeyB: "board",
     };
     const intent = map[e.code];
     if (intent) {

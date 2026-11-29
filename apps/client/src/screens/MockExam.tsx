@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnswerInput, GameQuestion, Question } from "@app/contracts";
-import { CSE_MOCK_BLUEPRINTS } from "@app/content";
+import { CSE_MOCK_BLUEPRINTS } from "@app/content-meta";
 import { checkAnswer, correctAnswerText, toGameQuestion } from "@app/questions";
 import { RichText } from "../components/RichText";
 import { store } from "../lib/store";

@@ -75,7 +75,12 @@ export function topicMastery(
     byTopic.set(q.topicId, list);
   }
   const attemptsByQ = new Map<string, number>();
-  for (const e of events) attemptsByQ.set(e.questionId, (attemptsByQ.get(e.questionId) ?? 0) + 1);
+  const lastCorrect = new Map<string, { at: string; correct: boolean }>();
+  for (const e of events) {
+    attemptsByQ.set(e.questionId, (attemptsByQ.get(e.questionId) ?? 0) + 1);
+    const prev = lastCorrect.get(e.questionId);
+    if (!prev || e.answeredAt >= prev.at) lastCorrect.set(e.questionId, { at: e.answeredAt, correct: e.correct });
+  }
 
   const out: TopicMastery[] = [];
   for (const [topicId, qs] of byTopic) {
@@ -91,7 +96,9 @@ export function topicMastery(
       distinct++;
       const w = 1 + 0.25 * (q.difficulty - 1);
       wSum += w;
-      rSum += w * scheduler.retrievability(cards.get(q.id), now);
+      // predicted recall counts only while the latest answer was right: a question you just
+      // missed is not known yet, even though FSRS rates recall as high right after a review
+      rSum += w * (lastCorrect.get(q.id)?.correct ? scheduler.retrievability(cards.get(q.id), now) : 0);
     }
     const enough = attempts >= MIN_ATTEMPTS && distinct >= MIN_DISTINCT;
     const mastery = enough && wSum > 0 ? rSum / wSum : null;

@@ -7,6 +7,7 @@ export function Play({ nav }: { nav: Nav }) {
   const reviewers = useStore((s) => s.reviewers);
   const profile = useStore((s) => s.profile);
   useStore((s) => s.events);
+  const [use, setUse] = useState({ headStart: false, scoreBooster: false });
   const [reviewerId, setReviewerId] = useState<string | null>(profile.lastReviewerId ?? reviewers[0]?.id ?? null);
   const pool = store.activePool(reviewerId);
   const notebook = errorNotebook(store.questionsOf(reviewerId), store.eventsOf(reviewerId));
@@ -29,7 +30,22 @@ export function Play({ nav }: { nav: Nav }) {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>▶ Runner</h2>
         <p className="muted small">Run through answer gates, stop at checkpoints, open knowledge doors, beat guardians. Wrong answers never end your run.</p>
-        <button className="btn primary block" disabled={!pool.length} onClick={() => nav({ name: "run", reviewerId })}>
+        {(profile.consumables.headStart > 0 || profile.consumables.scoreBooster > 0) && (
+          <div className="small" style={{ margin: "8px 0" }}>
+            {profile.consumables.headStart > 0 && (
+              <label className="row" style={{ minHeight: 36 }}>
+                <input type="checkbox" checked={use.headStart} onChange={(e) => setUse({ ...use, headStart: e.target.checked })} /> Use a head start (have {profile.consumables.headStart})
+              </label>
+            )}
+            {profile.consumables.scoreBooster > 0 && (
+              <label className="row" style={{ minHeight: 36 }}>
+                <input type="checkbox" checked={use.scoreBooster} onChange={(e) => setUse({ ...use, scoreBooster: e.target.checked })} /> Use a score booster (have {profile.consumables.scoreBooster})
+              </label>
+            )}
+          </div>
+        )}
+        <p className="muted small">🛹 {profile.consumables.boardRides} board rides · double-tap or press B to ride</p>
+        <button className="btn primary block" disabled={!pool.length} onClick={() => nav({ name: "run", reviewerId, use })}>
           Start run
         </button>
       </div>

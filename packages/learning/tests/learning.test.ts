@@ -174,3 +174,21 @@ describe("error notebook, stats and plans", () => {
     expect(relaxed.fits).toBe(true);
   });
 });
+
+describe("mastery right after answering", () => {
+  it("is not 100% for a topic answered wrong just now", () => {
+    const s = makeScheduler();
+    const now = new Date("2026-12-10T10:00:00Z");
+    const qs = ["1", "2", "3", "4", "5"].map((i) => q(`w${i}`, "num"));
+    const cards = new Map<string, FsrsCard>();
+    const events: AnswerEvent[] = [];
+    qs.forEach((qq, i) => {
+      const correct = i < 2; // 2 of 5 right
+      cards.set(qq.id, s.review(null, correct ? Rating.Good : Rating.Again, new Date("2026-12-10T09:59:00Z")));
+      events.push(ev(qq.id, correct, "2026-12-10T09:59:00Z"));
+    });
+    const m = topicMastery(qs, cards, events, s, now)[0]!;
+    expect(m.mastery!).toBeLessThan(0.5);
+    expect(m.mastery!).toBeGreaterThan(0.3);
+  });
+});

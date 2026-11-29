@@ -3,6 +3,7 @@ import { normalizeText } from "@app/questions";
 import type { Nav } from "../App";
 import { RichText } from "../components/RichText";
 import { store, useStore } from "../lib/store";
+import { aiClient } from "../lib/ai";
 
 interface Passage {
   text: string;
@@ -63,15 +64,21 @@ export function Assistant({ reviewerId, nav }: { reviewerId: string; nav: Nav })
     const passages = retrieve(reviewerId, question);
     const next: Message[] = [...messages, { role: "user", text: question }];
     setMessages(next);
-    if (!settings.aiEndpoint) {
+    const ai = aiClient(settings);
+    if (!ai) {
       setMessages([...next, { role: "assistant", text: passages.length ? "Here is what your materials say about that:" : "I couldn't find that in this reviewer's materials. Try other keywords, or import the chapter that covers it.", passages }]);
       return;
     }
     setBusy(true);
     try {
-      const res = await fetch(settings.aiEndpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: "chat", question, passages: passages.map((p) => ({ text: p.text.slice(0, 3000), where: p.where })) }) });
-      if (!res.ok) throw new Error(`AI service returned ${res.status}`);
-      const r = (await res.json()) as { answer: string; external?: string };
+      const ps = passages.map((p) => ({ text: p.text.slice(0, 3000), where: p.where }));
+      let r: { answer: string; external?: string };
+      if (ai.answer) r = await ai.answer(question, ps);
+      else {
+        const res = await fetch(settings.aiEndpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: "chat", question, passages: ps }) });
+        if (!res.ok) throw new Error(`AI service returned ${res.status}`);
+        r = (await res.json()) as { answer: string; external?: string };
+      }
       setMessages([...next, { role: "assistant", text: r.answer, passages, external: r.external }]);
     } catch (e) {
       setMessages([...next, { role: "assistant", text: `The AI service is unavailable (${(e as Error).message}). Here are the most relevant passages from your materials:`, passages }]);
@@ -84,7 +91,7 @@ export function Assistant({ reviewerId, nav }: { reviewerId: string; nav: Nav })
     <div className="screen">
       <button className="btn ghost small" onClick={() => nav({ name: "reviewer", id: reviewerId })}>← {reviewer.title}</button>
       <h1>Study assistant</h1>
-      <p className="muted small">Answers come from this reviewer's materials, with page references. {settings.aiEndpoint ? "AI explanations are on; anything beyond your materials is labelled." : "Offline mode: shows the most relevant passages. Add an AI endpoint in Profile for written explanations."}</p>
+      <p className="muted small">Answers come from this reviewer's materials, with page references. {aiClient(settings) ? "AI explanations are on; anything beyond your materials is labelled." : "Offline mode: shows the most relevant passages. Add a free AI key in Profile for written explanations."}</p>
       {messages.map((m, i) => (
         <div key={i} className={`card ${m.role === "user" ? "" : "light"}`} style={m.role === "user" ? { marginLeft: 40, background: "var(--ink-600)" } : undefined}>
           <RichText text={m.text} />

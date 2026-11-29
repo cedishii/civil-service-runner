@@ -10,6 +10,7 @@ export default defineConfig({
       "@app/learning": r("./packages/learning/src/index.ts"),
       "@app/reviewer": r("./packages/reviewer/src/index.ts"),
       "@app/content": r("./packages/content/src/index.ts"),
+      "@app/content-meta": r("./packages/content/src/meta.ts"),
     },
   },
   test: { include: ["packages/*/tests/**/*.test.ts", "apps/client/tests/**/*.test.ts"], environment: "node" },

@@ -102,7 +102,7 @@ label.lbl { display: block; font-size: 0.85em; color: var(--muted); margin: 12px
 .fps { position: absolute; left: 8px; bottom: 8px; font: 12px monospace; background: #000a; padding: 4px 6px; border-radius: 6px; pointer-events: none; }
 
 .banner {
-  position: absolute; top: calc(70px + env(safe-area-inset-top)); left: 12px; right: 12px; background: var(--paper-50); color: var(--ink-900);
+  position: absolute; top: calc(70px + env(safe-area-inset-top)); left: 12px; right: 96px; background: var(--paper-50); color: var(--ink-900);
   border-radius: var(--radius); padding: 14px 16px; font-size: 1.15em; font-weight: 700; text-align: center; box-shadow: 0 8px 24px #0007;
   border: 3px solid var(--violet-500);
 }

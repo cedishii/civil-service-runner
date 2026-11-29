@@ -4,7 +4,8 @@ import { APP_DISPLAY_NAME, APP_VERSION } from "../config";
 import { ACHIEVEMENTS } from "../lib/achievements";
 import { level } from "../lib/derived";
 import { store, useStore, type Settings } from "../lib/store";
-import { MRPH_ATTRIBUTION } from "@app/content";
+import { MRPH_ATTRIBUTION } from "@app/content-meta";
+import { FREE_PROVIDERS } from "@app/reviewer";
 
 export function Profile({ nav }: { nav: Nav }) {
   const profile = useStore((s) => s.profile);
@@ -84,15 +85,51 @@ export function Profile({ nav }: { nav: Nav }) {
         <Toggle label="Reduce motion" value={settings.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
       </div>
 
-      <h2>AI generation (optional)</h2>
+      <h2>AI questions (optional)</h2>
       <div className="card stack">
-        <p className="muted small">Imports work offline with the built-in generator. For AI-written questions, point this at your own AI proxy (the API key stays on the server, never on this device). Leave empty to stay offline.</p>
-        <input className="field" placeholder="https://<project>.supabase.co/functions/v1/generate" value={settings.aiEndpoint} onChange={(e) => set({ aiEndpoint: e.target.value.trim() })} />
+        <p className="muted small">Without AI, imports use the built-in generator. With a <strong>free</strong> AI key you get richer questions and written assistant answers.</p>
+        <select className="field" value={settings.aiMode} onChange={(e) => set({ aiMode: e.target.value as Settings["aiMode"] })} aria-label="AI mode">
+          <option value="offline">Off: built-in generator only</option>
+          <option value="free">Free AI key (Groq, OpenRouter, Gemini…)</option>
+          <option value="proxy">My own AI server (advanced)</option>
+        </select>
+        {settings.aiMode === "free" && (
+          <>
+            <label className="lbl">Provider</label>
+            <select className="field" value={settings.freeProvider} onChange={(e) => set({ freeProvider: e.target.value as Settings["freeProvider"], freeModel: "" })}>
+              {(Object.keys(FREE_PROVIDERS) as (keyof typeof FREE_PROVIDERS)[]).map((id) => <option key={id} value={id}>{FREE_PROVIDERS[id].label}</option>)}
+              <option value="custom">Other OpenAI-compatible API</option>
+            </select>
+            {settings.freeProvider !== "custom" && (
+              <p className="small">Get a free key: <a href={FREE_PROVIDERS[settings.freeProvider].keyUrl} target="_blank" rel="noreferrer">{FREE_PROVIDERS[settings.freeProvider].keyUrl}</a></p>
+            )}
+            {settings.freeProvider === "gemini" && <p className="small" style={{ color: "var(--brass-500)" }}>Google may use free-tier requests to improve its products. Don't use it for private material.</p>}
+            {settings.freeProvider === "custom" && (
+              <>
+                <label className="lbl">Base URL (ends before /chat/completions)</label>
+                <input className="field" placeholder="https://api.example.com/v1" value={settings.freeBaseUrl} onChange={(e) => set({ freeBaseUrl: e.target.value.trim() })} />
+              </>
+            )}
+            <label className="lbl">API key</label>
+            <input className="field" type="password" autoComplete="off" placeholder="paste your key" value={settings.freeApiKey} onChange={(e) => set({ freeApiKey: e.target.value.trim() })} />
+            <label className="lbl">Model (optional)</label>
+            <input className="field" placeholder={settings.freeProvider === "custom" ? "model name" : FREE_PROVIDERS[settings.freeProvider].model} value={settings.freeModel} onChange={(e) => set({ freeModel: e.target.value.trim() })} />
+            <p className="muted small">Your key is stored only on this device and sent only to the provider you picked. It is left out of data exports. Free tiers have daily limits; when one is reached, imports fall back to the built-in generator.</p>
+          </>
+        )}
+        {settings.aiMode === "proxy" && (
+          <>
+            <label className="lbl">Server URL</label>
+            <input className="field" placeholder="https://<project>.supabase.co/functions/v1/generate" value={settings.aiEndpoint} onChange={(e) => set({ aiEndpoint: e.target.value.trim() })} />
+            <p className="muted small">The API key stays on the server (see supabase/functions/generate).</p>
+          </>
+        )}
+        {settings.aiMode !== "offline" && <Toggle label="Double-check each AI question (more accurate, uses more free quota)" value={settings.aiDoubleCheck} onChange={(v) => set({ aiDoubleCheck: v })} />}
       </div>
 
       <h2>Data and privacy</h2>
       <div className="card stack">
-        <p className="small">Everything you import and every answer stays on this device (IndexedDB). Nothing is uploaded unless you set an AI endpoint above, in which case only the text of the chapter being processed is sent to it.</p>
+        <p className="small">Everything you import and every answer stays on this device (IndexedDB). Nothing is uploaded unless you turn on AI questions above; then only the text of the chapter being processed (or your assistant question with the matching passages) is sent to the AI provider you chose.</p>
         <button className="btn block" onClick={exportData}>Export my data (JSON)</button>
         {!confirm ? (
           <button className="btn danger block" onClick={() => setConfirm(true)}>Delete all my data</button>

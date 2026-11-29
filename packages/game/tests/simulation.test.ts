@@ -273,3 +273,55 @@ describe("package boundaries", () => {
 });
 
 export type { Intent };
+
+describe("shop loadout (game only)", () => {
+  const board = { id: "b1", ability: "none" as const, color: "#fff" };
+  it("a board ride uses a charge and absorbs one crash", () => {
+    const sim = new RunSimulation({ seed: "bd", provider: noQuestions, encounterSpacing: null, loadout: { board, boardCharges: 2 } });
+    sim.entities = [{ id: 1, kind: "wall", lane: 1, z: 6 }];
+    sim.input("board");
+    expect(sim.boardActive).toBe(true);
+    expect(sim.boardChargesLeft).toBe(1);
+    run(sim, 1);
+    expect(sim.state).toBe("running");
+    expect(sim.boardActive).toBe(false);
+    expect(sim.boardChargesUsed).toBe(1);
+  });
+  it("cannot ride without a board or charges, and a ride ends after 30 s", () => {
+    const none = new RunSimulation({ seed: "bd2", provider: noQuestions, encounterSpacing: null });
+    none.input("board");
+    expect(none.boardActive).toBe(false);
+    const sim = new RunSimulation({ seed: "bd3", provider: noQuestions, encounterSpacing: null, loadout: { board, boardCharges: 1 } });
+    sim.input("board");
+    for (let i = 0; i < 31 * 60; i++) {
+      sim.entities = [];
+      sim.tick();
+    }
+    expect(sim.boardActive).toBe(false);
+    sim.input("board");
+    expect(sim.boardActive).toBe(false); // no charges left
+  });
+  it("the high-jump board jumps higher", () => {
+    const peak = (ability: "none" | "high_jump") => {
+      const sim = new RunSimulation({ seed: "hj", provider: noQuestions, encounterSpacing: null, loadout: { board: { ...board, ability }, boardCharges: 1 } });
+      sim.entities = [];
+      sim.input("board");
+      sim.input("jump");
+      let max = 0;
+      for (let i = 0; i < 45; i++) {
+        sim.tick();
+        max = Math.max(max, sim.y);
+      }
+      return max;
+    };
+    expect(peak("high_jump")).toBeGreaterThan(peak("none") * 1.4);
+  });
+  it("upgrades lengthen power-ups; head start gives a shield and a multiplier", () => {
+    const sim = new RunSimulation({ seed: "up", provider: noQuestions, encounterSpacing: null, loadout: { magnetSec: 20, startShield: true, startMultiplier: 2 } });
+    expect(sim.shield).toBe(true);
+    expect(sim.multiplier).toBe(2);
+    sim.entities = [{ id: 9, kind: "magnet", lane: 1, z: 2, y: 0.8 }];
+    run(sim, 0.5);
+    expect(sim.magnetT).toBeGreaterThan(19);
+  });
+});

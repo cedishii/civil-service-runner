@@ -38,5 +38,6 @@ export const STUMBLE_SEC = 1.5;
 export const STUMBLE_SPEED_FACTOR = 0.6;
 export const INVULNERABLE_SEC = 1.2;
 export const POWERUP_SEC = 10;
+export const BOARD_SEC = 30;
 export const REVIVE_COST = 100;
 export const MAGNET_RANGE = 5;

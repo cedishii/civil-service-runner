@@ -4,6 +4,10 @@
 
 The AI system turns imported material into a **source-grounded, validated question bank**. It runs only in the background worker. It is never called during gameplay and never every time a reviewer opens.
 
+## 0. Free option (as built, TD-025)
+
+Profile → AI questions → **Free AI key**: Groq (default; no training on your data), OpenRouter free models, Gemini (may train on free-tier data), or any OpenAI-compatible API. The key stays on the device. Requests are paced for free limits; when a limit is hit, the import falls back to the built-in generator and says so. **Cost: $0.**
+
 ## 1. Providers and models
 
 | Need | Proposed default | Alternatives | Why |

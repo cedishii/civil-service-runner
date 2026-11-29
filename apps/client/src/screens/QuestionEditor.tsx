@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import type { Question, QuestionType } from "@app/contracts";
 import { validateStructure } from "@app/questions";
 import { RichText } from "../components/RichText";
-import { SourceViewer } from "../components/SourceViewer";
+const SourceViewer = lazy(() => import("../components/SourceViewer").then((m) => ({ default: m.SourceViewer })));
 import { store, useStore } from "../lib/store";
 
 const TYPES: QuestionType[] = ["mcq_single", "true_false", "identification", "fill_blank", "numeric", "ordering"];
@@ -132,7 +132,7 @@ export function QuestionEditor({ id, onBack }: { id: string; onBack: () => void 
         <button className="btn grow" onClick={() => save({ approvalStatus: "rejected" })}>Reject</button>
         <button className="btn danger grow" onClick={async () => { await store.deleteQuestions([q.id]); onBack(); }}>Delete</button>
       </div>
-      {showSource && q.sources[0]?.documentId && <SourceViewer documentId={q.sources[0].documentId} page={q.sources[0].page ?? 1} quote={q.sources[0].quote} onClose={() => setShowSource(false)} />}
+      {showSource && q.sources[0]?.documentId && <Suspense fallback={null}><SourceViewer documentId={q.sources[0].documentId} page={q.sources[0].page ?? 1} quote={q.sources[0].quote} onClose={() => setShowSource(false)} /></Suspense>}
     </div>
   );
 }

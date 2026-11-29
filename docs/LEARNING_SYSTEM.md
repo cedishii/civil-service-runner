@@ -41,7 +41,7 @@ From answer events we derive, per subject → chapter → topic → question typ
 
 ## 3. Topic mastery
 
-- `mastery(topic) = Σ wᵢ · Rᵢ / Σ wᵢ` over the topic's questions the user has seen. Rᵢ is FSRS retrievability today and wᵢ grows with difficulty (1 + 0.25·(difficulty − 1)).
+- `mastery(topic) = Σ wᵢ · Rᵢ / Σ wᵢ` over the topic's questions the user has seen. Rᵢ is FSRS retrievability today **if the latest answer to that question was correct, otherwise 0** (FSRS rates recall near 100% right after any review, including a wrong one), and wᵢ grows with difficulty (1 + 0.25·(difficulty − 1)).
 - Shown with **coverage** ("72% mastery · 40% of topic seen"), because high mastery over few items is not the same as knowing the topic.
 - **Evidence threshold:** "Not enough data" until ≥ 5 attempts across ≥ 3 distinct questions. One answer never sets mastery.
 - Mastery decays on its own as retrievability drops with time. That models forgetting, so "90% last month" can become "70% today" without new answers.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnswerFeedback, GameQuestion, QuestionProvider, RunResult } from "@app/contracts";
-import { FrameStats, GameView, RunSimulation, attachInput, type Cosmetics, type Encounter, type Intent, type Quality } from "@app/game";
+import { FrameStats, GameView, RunSimulation, attachInput, type Cosmetics, type Encounter, type Intent, type Loadout, type Quality } from "@app/game";
 import { QuestionCard } from "../components/QuestionCard";
 import { RichText } from "../components/RichText";
 
@@ -16,9 +16,10 @@ interface Props {
   provider: QuestionProvider | null;
   walletQuills: number;
   settings: RunSettings;
-  onFinish: (result: RunResult, walletSpent: number, perf: ReturnType<FrameStats["summary"]>) => void;
+  onFinish: (result: RunResult, walletSpent: number, perf: ReturnType<FrameStats["summary"]>, boardRidesUsed: number) => void;
   onReport?: (questionId: string) => void;
   cosmetics?: Cosmetics;
+  loadout?: Loadout;
 }
 
 interface Hud {
@@ -29,15 +30,17 @@ interface Hud {
   magnet: boolean;
   double: boolean;
   fps: string;
+  board: number; // seconds left on the board, 0 = not riding
+  rides: number;
 }
 
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
 
-export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics }: Props) {
+export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<RunSimulation | null>(null);
   const finished = useRef(false);
-  const [hud, setHud] = useState<Hud>({ distance: 0, quills: 0, multiplier: 1, shield: false, magnet: false, double: false, fps: "" });
+  const [hud, setHud] = useState<Hud>({ distance: 0, quills: 0, multiplier: 1, shield: false, magnet: false, double: false, fps: "", board: 0, rides: 0 });
   const [state, setState] = useState<RunSimulation["state"]>("running");
   const [gate, setGate] = useState<Encounter | null>(null);
   const [card, setCard] = useState<{ q: GameQuestion; enc: Encounter } | null>(null);
@@ -61,6 +64,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
       encounterSpacing: provider ? [220, 320] : null,
       calmMode: settings.calmMode,
       startQuills: walletQuills,
+      loadout,
     });
     simRef.current = sim;
     // end-to-end tests can reach the running simulation (off unless this flag is set)
@@ -87,6 +91,12 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           break;
         case "powerup":
           showToast({ magnet: "Magnet!", shield: "Shield!", double: "Double quills!" }[e.kind], "info");
+          break;
+        case "boardStart":
+          showToast("Board!", "info");
+          break;
+        case "boardEnd":
+          if (e.reason === "crash") showToast("Your board saved you!", "info");
           break;
         case "shieldUsed":
           showToast(e.reason === "crash" ? "Shield saved you!" : "Shield absorbed the miss", "info");
@@ -124,6 +134,8 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           magnet: sim.magnetT > 0,
           double: sim.doubleT > 0,
           fps: settings.showFps ? `${s.fps} fps · p95 ${s.p95Ms} ms` : "",
+          board: Math.ceil(sim.boardT),
+          rides: sim.boardChargesLeft,
         });
         setState(sim.state);
       }
@@ -146,7 +158,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
   const finish = () => {
     if (!sim || finished.current) return;
     finished.current = true;
-    onFinish(sim.endRun(), sim.walletSpent, statsRef.current.summary());
+    onFinish(sim.endRun(), sim.walletSpent, statsRef.current.summary(), sim.boardChargesUsed);
   };
   const intent = (i: Intent) => sim?.input(i);
 
@@ -169,6 +181,11 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
           <span className="pill" style={{ color: "var(--brass-500)" }}>
             ✒ {hud.quills} {hud.multiplier > 1 && <small>×{hud.multiplier}</small>}
           </span>
+          {loadout?.board && (
+            <button className="pill" style={{ border: 0, color: hud.board ? "var(--teal-500)" : undefined }} aria-label="Ride board" disabled={!hud.rides && !hud.board} onClick={() => intent("board")}>
+              🛹 {hud.board ? `${hud.board}s` : `×${hud.rides}`}
+            </button>
+          )}
           {(hud.shield || hud.magnet || hud.double) && (
             <span className="pill small">
               {hud.shield && "🛡 "}
@@ -192,7 +209,7 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
         <div style={{ position: "absolute", bottom: 16, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 10 }}>
           {(["left", "jump", "slide", "right"] as Intent[]).map((i) => (
             <button key={i} className="btn" style={{ background: "#252b48cc", minWidth: 64 }} onPointerDown={() => intent(i)} aria-label={i}>
-              {{ left: "◀", jump: "▲", slide: "▼", right: "▶" }[i]}
+              {({ left: "◀", jump: "▲", slide: "▼", right: "▶" } as Record<string, string>)[i]}
             </button>
           ))}
         </div>

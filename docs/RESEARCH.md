@@ -209,6 +209,17 @@ How to read this file:
 
 Sources: https://github.com/carlodandan/mrph · https://www.teachpinas.com/civil-service-exam-cse-reviewers-with-answer-keys · https://techpilipinas.com/civil-service-exam-reviewer · https://filipiknow.net/civil-service-reviewer/ · https://www.wipo.int/wipolex/en/legislation/details/18399 · https://ndvlaw.com/does-copyright-subsist-in-works-of-the-government/
 
+## 4.10 Free AI APIs (searched 2026-11-29)
+
+| Provider | Free tier (reported) | Data use | Used as |
+|---|---|---|---|
+| Groq | free plan, no card; e.g. ~30 requests/min and ~1,000/day on gpt-oss-120b (limits per model, shown in the console) | docs: 30-day retention by default, zero data retention available; inputs not used for training | **default free preset** |
+| OpenRouter `:free` models | 20 requests/min; 50/day (1,000/day after buying $10 of credits once) | depends on the underlying model provider | preset |
+| Google Gemini API | free tier with per-model daily limits (exact numbers only in AI Studio) | free-tier data may be used to improve Google products | preset with a warning |
+| Cloudflare Workers AI | 10,000 neurons/day free | n/a | not used (needs a Cloudflare Worker) |
+
+Sources: https://console.groq.com/docs/rate-limits · https://console.groq.com/docs/your-data · https://openrouter.ai/docs/api/reference/limits.md · https://ai.google.dev/gemini-api/docs/rate-limits · https://developers.cloudflare.com/workers-ai/platform/pricing/ · https://aireiter.com/blog/best-free-ai-api
+
 ## 5. Sources
 
 Competitors

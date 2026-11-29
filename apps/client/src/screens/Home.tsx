@@ -11,7 +11,7 @@ export function Home({ nav }: { nav: Nav }) {
   const last = profile.lastReviewerId ? store.reviewer(profile.lastReviewerId) : reviewers[0];
   const goal = settings.dailyGoal;
   const lv = level(profile.xp);
-  const weak = a.topics.filter((t) => t.mastery !== null).sort((x, y) => (x.mastery ?? 0) - (y.mastery ?? 0)).slice(0, 3);
+  const weak = a.topics.filter((t) => t.mastery !== null && t.mastery < 0.8).sort((x, y) => (x.mastery ?? 0) - (y.mastery ?? 0)).slice(0, 3);
 
   return (
     <div className="screen">

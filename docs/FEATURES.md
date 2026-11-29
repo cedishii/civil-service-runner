@@ -68,6 +68,11 @@ Notes on the as-built implementation:
 | F-70 | Accounts (email, Google) + sync | Platform | ✔ | Planned | 2–3 | NFR-11 |
 | F-71 | Document and account deletion | Platform | ✔ | Implemented | 3 | NFR-23 |
 | F-72 | Accessibility options (text size, reduced motion, calm mode) | Platform | ✔ | Implemented | 4 | NFR-30 |
+| F-73 | Free AI providers with your own key (Groq, OpenRouter, Gemini, custom) | Reviewer | | Tested | 7 | TD-025 |
+| F-74 | Boards (ride for 30 s, absorb a crash, abilities) | Game | | Tested | 7 | TD-026 |
+| F-75 | Power-up upgrades and consumables (head start, score booster, board rides) | Game | | Tested | 7 | TD-026 |
+| F-76 | Shop with 3D character preview, outfits and accessories | Game | | Tested | 7 | TD-026 |
+| F-77 | Performance: lazy-loaded screens, merged scenery, adaptive resolution, auto quality | Platform | | Implemented | 7 | NFR-1, NFR-2 |
 
 ## Details of MVP features
 

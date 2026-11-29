@@ -8,6 +8,16 @@ The Philippine Civil Service Exam is the first bundled subject (680 community pr
 
 The MVP is built and tested (see [docs/ROADMAP.md](docs/ROADMAP.md)). Still waiting on owner actions: the phone performance test, a Supabase project and an AI key.
 
+## Screenshots
+
+| | | |
+|---|---|---|
+| ![Home](docs/screenshots/01-home.jpg) | ![Run with board](docs/screenshots/03-run-board.jpg) | ![Answer gate](docs/screenshots/04-run-answer-gate.jpg) |
+| ![Checkpoint feedback](docs/screenshots/06-run-feedback.jpg) | ![Results](docs/screenshots/07-results.jpg) | ![Progress](docs/screenshots/08-progress.jpg) |
+| ![Shop](docs/screenshots/09-shop-characters.jpg) | ![Boards](docs/screenshots/10-shop-boards.jpg) | ![Mock exam](docs/screenshots/13-mock-exam.jpg) |
+
+Regenerate with `npx playwright test screenshots`.
+
 ## Run it
 
 Requirements: Node 22+ (24 used), npm.
@@ -29,9 +39,9 @@ cd android && gradlew.bat assembleDebug    # needs JAVA_HOME = a JDK 21
 
 The debug APK lands in `apps/client/android/app/build/outputs/apk/debug/app-debug.apk`.
 
-### Optional AI generation
+### Optional AI generation (free)
 
-Imports work offline with the built-in generator. For AI-written questions and assistant answers, deploy `supabase/functions/generate` (the API key stays on the server) and paste its URL into Profile → AI generation. See [docs/AI_SYSTEM.md](docs/AI_SYSTEM.md).
+Imports work offline with the built-in generator. For AI-written questions at no cost, get a free Groq key (console.groq.com/keys) and paste it into Profile → AI questions → Free AI key. Alternatively, deploy `supabase/functions/generate` (the API key stays on the server) and paste its URL into Profile → AI generation. See [docs/AI_SYSTEM.md](docs/AI_SYSTEM.md).
 
 ## Structure
 

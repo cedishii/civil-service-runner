@@ -97,6 +97,18 @@ Crashing into obstacles is the only way a run ends (TD-015). Revive once per run
 - Daily reward: a small quill gift for completing the daily goal (studying, not just running).
 - **No paid currency in the MVP.** Later monetisation may sell cosmetics only. Nothing bought with money can affect academic results, hints, question access or mastery (spec 3.5).
 
+## 7a. Shop (as built, TD-026)
+
+| Section | What | Effect |
+|---|---|---|
+| Characters | 7 looks (Courier, Courier · Midnight, Scholar, Sunrise, Brasswright, Night Owl, Head Archivist) with accessories | looks only |
+| Boards | Paper Glider (free), Ink Skimmer (high jump), Steady Brass (never stumbles), Lodestone (quill magnet) | double-tap or B to ride for 30 s; absorbs one crash; one ride per charge |
+| Upgrades | Magnet, Double quills: 5 levels, 10 s → 25 s (150 → 2,400 quills) | longer power-ups |
+| Items | Board rides ×3, Head start (start with a shield), Score booster (start at ×2 quills) | used up when played |
+| Trails, Worlds | ink, sparks, mint ribbon; dawn and neon grid worlds | looks only |
+
+Rule: quills only, no real money, no random boxes. Nothing in the shop changes questions, hints, answer checking or mastery.
+
 ## 8. Environments and characters (proposals; need approval)
 
 - MVP: one environment ("Endless Archive") and one original character with run, jump, slide, land, stumble, win and lose animations.

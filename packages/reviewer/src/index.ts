@@ -8,3 +8,5 @@ export { findDefinitions, generateLocal, sentences } from "./generate";
 export { validateQuestion, dedupe, quoteSupport } from "./validate";
 export { extractText, htmlToLines } from "./extract/office";
 export type { Page, Section, Chunk } from "./types";
+export { OpenAiCompatibleClient, FREE_PROVIDERS, parseJsonLoose } from "./openai-compatible";
+export type { OpenAiCompatibleConfig, FreeProviderId } from "./openai-compatible";

@@ -4,7 +4,6 @@ import type { AnswerEvent, AnswerInput, EncounterKind, Question, RunResult, Stud
 import { makeScheduler, ratingFor, type FsrsCard, type Scheduler } from "@app/learning";
 import type { Grade } from "ts-fsrs";
 import { isActive } from "@app/questions";
-import { bundledReviewers } from "@app/content";
 
 export interface Reviewer {
   id: string;
@@ -56,6 +55,13 @@ export interface Settings {
   targetRetention: number;
   dailyGoal: number; // questions per day
   aiEndpoint: string; // optional proxy URL for AI generation (keys never on device)
+  /** offline = built-in generator; free = your own free-tier key (stored only on this device); proxy = your server. */
+  aiMode: "offline" | "free" | "proxy";
+  freeProvider: "groq" | "openrouter" | "gemini" | "custom";
+  freeApiKey: string;
+  freeModel: string; // empty = provider default
+  freeBaseUrl: string; // for "custom"
+  aiDoubleCheck: boolean;
 }
 
 export interface Profile {
@@ -66,7 +72,9 @@ export interface Profile {
   runs: number;
   gameMs: number;
   inventory: string[];
-  equipped: { character: string; trail: string; environment: string };
+  equipped: { character: string; board: string; trail: string; environment: string };
+  upgrades: { magnet: number; double: number };
+  consumables: { boardRides: number; headStart: number; scoreBooster: number };
   achievements: Record<string, string>; // id -> unlocked ISO date
   lastReviewerId?: string;
 }
@@ -91,8 +99,18 @@ export interface Report {
   createdAt: string;
 }
 
+/** Picks a starting graphics preset from the device (users can change it in Profile). */
+function detectQuality(): Settings["quality"] {
+  if (typeof navigator === "undefined") return "medium";
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+  const cores = navigator.hardwareConcurrency ?? 4;
+  if (mem <= 3 || cores <= 4) return "low";
+  if (mem >= 8 && cores >= 8) return "high";
+  return "medium";
+}
+
 const DEFAULT_SETTINGS: Settings = {
-  quality: "medium",
+  quality: detectQuality(),
   calmMode: false,
   showFps: false,
   onScreenButtons: false,
@@ -101,6 +119,12 @@ const DEFAULT_SETTINGS: Settings = {
   targetRetention: 0.9,
   dailyGoal: 20,
   aiEndpoint: "",
+  aiMode: "offline",
+  freeProvider: "groq",
+  freeApiKey: "",
+  freeModel: "",
+  freeBaseUrl: "",
+  aiDoubleCheck: true,
 };
 const DEFAULT_PROFILE: Profile = {
   xp: 0,
@@ -109,8 +133,10 @@ const DEFAULT_PROFILE: Profile = {
   bestDistance: 0,
   runs: 0,
   gameMs: 0,
-  inventory: ["char-courier", "trail-none", "env-archive"],
-  equipped: { character: "char-courier", trail: "trail-none", environment: "env-archive" },
+  inventory: ["char-courier", "board-paper", "trail-none", "env-archive"],
+  equipped: { character: "char-courier", board: "board-paper", trail: "trail-none", environment: "env-archive" },
+  upgrades: { magnet: 0, double: 0 },
+  consumables: { boardRides: 3, headStart: 0, scoreBooster: 0 },
   achievements: {},
 };
 
@@ -193,7 +219,7 @@ class Store {
       runs: runs as RunRecord[],
       reports: reports as Report[],
       settings: s,
-      profile: { ...DEFAULT_PROFILE, ...(profile ?? {}) },
+      profile: migrateProfile(profile as Partial<Profile> | undefined),
     });
     applySettingsToDocument(s);
   }
@@ -202,6 +228,8 @@ class Store {
   private async seedBundled() {
     const version = await this.db.get("meta", "contentVersion");
     if (version === CONTENT_VERSION) return;
+    // the bundled question data loads only when it needs seeding (keeps the app start small)
+    const { bundledReviewers } = await import("@app/content");
     const tx = this.db.transaction(["reviewers", "questions"], "readwrite");
     for (const b of bundledReviewers()) {
       if (!(await tx.objectStore("reviewers").get(b.id))) {
@@ -282,7 +310,7 @@ class Store {
     return event;
   }
 
-  async finishRun(result: RunResult, reviewerId: string | null, walletSpent: number) {
+  async finishRun(result: RunResult, reviewerId: string | null, walletSpent: number, used: { boardRides: number; headStart: boolean; scoreBooster: boolean } = { boardRides: 0, headStart: false, scoreBooster: false }) {
     const answered = this.state.events.filter((e) => e.runId === result.runId);
     const rec: RunRecord = {
       runId: result.runId,
@@ -305,6 +333,11 @@ class Store {
       gameMs: p.gameMs + result.durationMs,
       xp: p.xp + Math.floor(result.distanceM / 100),
       lastReviewerId: reviewerId ?? p.lastReviewerId,
+      consumables: {
+        boardRides: Math.max(0, p.consumables.boardRides - used.boardRides),
+        headStart: Math.max(0, p.consumables.headStart - (used.headStart ? 1 : 0)),
+        scoreBooster: Math.max(0, p.consumables.scoreBooster - (used.scoreBooster ? 1 : 0)),
+      },
     };
     this.set({ runs: [...this.state.runs, rec], profile });
     await Promise.all([this.db.put("runs", rec), this.db.put("meta", profile, "profile")]);
@@ -417,8 +450,19 @@ class Store {
   async exportData(): Promise<string> {
     const { reviewers, questions, events, documents, runs, settings, profile } = this.state;
     const cards = [...this.state.cards.entries()];
-    return JSON.stringify({ format: "study-runner-export", version: 1, exportedAt: new Date().toISOString(), reviewers, questions: questions.filter((q) => q.origin !== "bundled"), events, cards, documents: documents.map(({ blob: _b, ...d }) => d), runs, settings, profile }, null, 1);
+    return JSON.stringify({ format: "study-runner-export", version: 1, exportedAt: new Date().toISOString(), reviewers, questions: questions.filter((q) => q.origin !== "bundled"), events, cards, documents: documents.map(({ blob: _b, ...d }) => d), runs, settings: { ...settings, freeApiKey: settings.freeApiKey ? "(removed)" : "" }, profile }, null, 1);
   }
+}
+
+function migrateProfile(p: Partial<Profile> | undefined): Profile {
+  const merged = { ...DEFAULT_PROFILE, ...(p ?? {}) };
+  return {
+    ...merged,
+    inventory: [...new Set([...merged.inventory, "board-paper"])],
+    equipped: { ...DEFAULT_PROFILE.equipped, ...(p?.equipped ?? {}) },
+    upgrades: { ...DEFAULT_PROFILE.upgrades, ...(p?.upgrades ?? {}) },
+    consumables: { ...DEFAULT_PROFILE.consumables, ...(p?.consumables ?? {}) },
+  };
 }
 
 function reviveCard(c: FsrsCard): FsrsCard {

@@ -7,10 +7,10 @@ import { RunScreen } from "./RunScreen";
 import { Results } from "./Results";
 import { ReportDialog } from "../components/ReportDialog";
 import { checkAchievements, grant } from "../lib/achievements";
-import { cosmeticsFor } from "../lib/catalog";
+import { cosmeticsFor, loadoutFor } from "../lib/catalog";
 
 /** Builds a session pack, runs the game, then shows the knowledge report and run score. */
-export function RunFlow({ reviewerId, nav }: { reviewerId: string | null; nav: Nav }) {
+export function RunFlow({ reviewerId, nav, use = { headStart: false, scoreBooster: false } }: { reviewerId: string | null; nav: Nav; use?: { headStart: boolean; scoreBooster: boolean } }) {
   const settings = useStore((s) => s.settings);
   const profile = useStore((s) => s.profile);
   const [runKey, setRunKey] = useState(0);
@@ -44,6 +44,9 @@ export function RunFlow({ reviewerId, nav }: { reviewerId: string | null; nav: N
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runKey, reviewerId]);
 
+  // consumables apply to the first run only; "Run again" uses whatever is still owned
+  const runLoadout = useMemo(() => loadoutFor(store.state.profile, runKey === 0 ? use : { headStart: false, scoreBooster: false }), [runKey, use]);
+
   if (done)
     return (
       <Results
@@ -67,9 +70,10 @@ export function RunFlow({ reviewerId, nav }: { reviewerId: string | null; nav: N
         walletQuills={profile.quills}
         settings={settings}
         cosmetics={cosmeticsFor(profile.equipped)}
+        loadout={runLoadout}
         onReport={(id) => setReporting(id)}
-        onFinish={async (result, walletSpent, perf) => {
-          await store.finishRun(result, reviewerId, walletSpent);
+        onFinish={async (result, walletSpent, perf, boardRidesUsed) => {
+          await store.finishRun(result, reviewerId, walletSpent, { boardRides: boardRidesUsed, headStart: !!runLoadout.startShield, scoreBooster: (runLoadout.startMultiplier ?? 1) > 1 });
           if (result.guardiansDefeated > 0) await grant(["guardian"]);
           await checkAchievements();
           setDone({ result, perf: `${perf.fps} fps · p95 ${perf.p95Ms} ms · ${perf.passesGate ? "meets" : "misses"} the 18 ms target` });

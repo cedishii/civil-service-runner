@@ -24,6 +24,7 @@ import {
   PLAYER_HEIGHT,
   PLAYER_SLIDE_HEIGHT,
   POWERUP_SEC,
+  BOARD_SEC,
   REVIVE_COST,
   SLIDE_SEC,
   STUMBLE_SEC,
@@ -36,7 +37,7 @@ import {
 import { Rng } from "./rng";
 import { OBSTACLE_BOUNDS, OBSTACLE_HALF_DEPTH, TrackGenerator, type Entity, type ObstacleKind } from "./track";
 
-export type Intent = "left" | "right" | "jump" | "slide";
+export type Intent = "left" | "right" | "jump" | "slide" | "board";
 export type SimState = "running" | "question" | "feedback" | "paused" | "crashed" | "over";
 
 export interface Encounter {
@@ -65,7 +66,25 @@ export type SimEvent =
   | { type: "questionShown"; encounter: Encounter; question: GameQuestion }
   | { type: "answered"; encounter: Encounter; correct: boolean; feedback: AnswerFeedback }
   | { type: "guardianResult"; defeated: boolean; correct: number; total: number }
+  | { type: "boardStart"; ability: BoardAbility }
+  | { type: "boardEnd"; reason: "time" | "crash" }
   | { type: "over"; result: RunResult };
+
+/** Board special abilities (game only; never affect learning). */
+export type BoardAbility = "none" | "high_jump" | "steady" | "magnet";
+
+/** Things bought in the shop that change the run (game only). */
+export interface Loadout {
+  /** Power-up durations in seconds (upgrades). */
+  magnetSec?: number;
+  doubleSec?: number;
+  /** Equipped board and how many rides are available this run. */
+  board?: { id: string; ability: BoardAbility; color: string } | null;
+  boardCharges?: number;
+  /** Consumables used at the start of this run. */
+  startShield?: boolean;
+  startMultiplier?: number;
+}
 
 export interface SimOptions {
   seed: string;
@@ -75,6 +94,7 @@ export interface SimOptions {
   encounterSpacing?: [number, number] | null;
   calmMode?: boolean; // every question becomes a checkpoint
   startQuills?: number; // wallet balance available for revive
+  loadout?: Loadout;
   now?: () => number; // ms clock, injectable for tests
 }
 
@@ -109,6 +129,11 @@ export class RunSimulation {
   private stumbleT = 0;
   private invulnT = 0;
   collisions = 0;
+  // board (shop tool)
+  boardT = 0;
+  boardChargesLeft = 0;
+  boardChargesUsed = 0;
+  readonly loadout: Loadout;
   revived = false;
   guardiansDefeated = 0;
   private walletForRevive: number;
@@ -146,6 +171,10 @@ export class RunSimulation {
     this.now = opts.now ?? (() => Date.now());
     this.startedAt = this.now();
     this.nextEncounterZ = 150;
+    this.loadout = opts.loadout ?? {};
+    this.boardChargesLeft = this.loadout.board ? (this.loadout.boardCharges ?? 0) : 0;
+    if (this.loadout.startShield) this.shield = true;
+    if (this.loadout.startMultiplier) this.multiplier = Math.min(5, Math.max(1, this.loadout.startMultiplier));
     this.fillTrack();
   }
 
@@ -163,7 +192,25 @@ export class RunSimulation {
 
   input(intent: Intent) {
     if (this.state !== "running") return;
+    if (intent === "board") {
+      this.startBoard();
+      return;
+    }
     if (!this.tryApply(intent)) this.buffered = { intent, age: 0 };
+  }
+
+  get boardActive(): boolean {
+    return this.boardT > 0;
+  }
+
+  /** Ride the equipped board for BOARD_SEC; it absorbs one crash. Uses one charge. */
+  startBoard(): boolean {
+    if (this.state !== "running" || this.boardT > 0 || !this.loadout.board || this.boardChargesLeft <= 0) return false;
+    this.boardChargesLeft--;
+    this.boardChargesUsed++;
+    this.boardT = BOARD_SEC;
+    this.emit({ type: "boardStart", ability: this.loadout.board.ability });
+    return true;
   }
 
   pause() {
@@ -278,6 +325,10 @@ export class RunSimulation {
     this.invulnT = Math.max(0, this.invulnT - dt);
     this.magnetT = Math.max(0, this.magnetT - dt);
     this.doubleT = Math.max(0, this.doubleT - dt);
+    if (this.boardT > 0) {
+      this.boardT = Math.max(0, this.boardT - dt);
+      if (this.boardT === 0) this.emit({ type: "boardEnd", reason: "time" });
+    }
 
     // lane interpolation
     if (this.laneT < 1) {
@@ -293,7 +344,7 @@ export class RunSimulation {
       if (p >= 1) {
         this.jumpT = -1;
         this.y = 0;
-      } else this.y = 4 * JUMP_HEIGHT * p * (1 - p);
+      } else this.y = 4 * JUMP_HEIGHT * (this.boardT > 0 && this.loadout.board?.ability === "high_jump" ? 1.6 : 1) * p * (1 - p);
     }
     if (this.slideT >= 0) {
       this.slideT += dt;
@@ -301,7 +352,8 @@ export class RunSimulation {
     }
 
     // forward motion
-    this.speed = speedAt(this.z) * (this.stumbleT > 0 ? STUMBLE_SPEED_FACTOR : 1);
+    const steady = this.boardT > 0 && this.loadout.board?.ability === "steady";
+    this.speed = speedAt(this.z) * (this.stumbleT > 0 && !steady ? STUMBLE_SPEED_FACTOR : 1);
     this.z += this.speed * dt;
     // carts only start rolling when close, so they stay inside their own chunk
     for (const e of this.entities) if (e.vz && e.z - this.z < CART_WAKE_DISTANCE) e.z += e.vz * dt;
@@ -330,6 +382,8 @@ export class RunSimulation {
         this.slideT = -1;
         this.jumpT = 0;
         return true;
+      case "board":
+        return this.startBoard() || true;
       case "slide":
         if (this.jumpT >= 0) {
           // fast drop: end the jump early, then slide
@@ -356,7 +410,8 @@ export class RunSimulation {
       if (e.collected) continue;
       const dz = Math.abs(e.z - this.z);
       if (isPickup(e.kind)) {
-        const reach = e.kind === "quill" && this.magnetT > 0 ? MAGNET_RANGE : 0;
+        const magnetOn = this.magnetT > 0 || (this.boardT > 0 && this.loadout.board?.ability === "magnet");
+        const reach = e.kind === "quill" && magnetOn ? MAGNET_RANGE : 0;
         const laneOk = reach > 0 ? true : Math.abs(laneX(e.lane) - this.x) < 1.0;
         const yOk = reach > 0 || e.y === undefined || Math.abs((e.y ?? 0) - (pBottom + 0.6)) < 1.4;
         if (dz < 0.9 + reach && laneOk && yOk) this.collect(e);
@@ -382,6 +437,13 @@ export class RunSimulation {
         continue;
       }
       this.collisions++;
+      if (this.boardT > 0) {
+        this.boardT = 0;
+        this.invulnT = INVULNERABLE_SEC;
+        e.collected = true;
+        this.emit({ type: "boardEnd", reason: "crash" });
+        continue;
+      }
       if (this.shield) {
         this.shield = false;
         this.invulnT = INVULNERABLE_SEC;
@@ -399,10 +461,10 @@ export class RunSimulation {
     e.collected = true;
     if (e.kind === "quill") this.addQuills(1);
     else if (e.kind === "magnet") {
-      this.magnetT = POWERUP_SEC;
+      this.magnetT = this.loadout.magnetSec ?? POWERUP_SEC;
       this.emit({ type: "powerup", kind: "magnet" });
     } else if (e.kind === "double") {
-      this.doubleT = POWERUP_SEC;
+      this.doubleT = this.loadout.doubleSec ?? POWERUP_SEC;
       this.emit({ type: "powerup", kind: "double" });
     } else if (e.kind === "shield") {
       this.shield = true;

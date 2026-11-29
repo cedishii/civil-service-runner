@@ -10,6 +10,8 @@ import constitution from "../vendor/mrph/philippine-constitution.json";
 import ra6713 from "../vendor/mrph/ra-6713.json";
 import verbal from "../vendor/mrph/verbal-ability.json";
 import { MATH_STARTER } from "./math-starter";
+import { MRPH_ATTRIBUTION } from "./meta";
+export { MRPH_ATTRIBUTION, CSE_MOCK_BLUEPRINTS } from "./meta";
 
 export interface BundledReviewer {
   id: string;
@@ -31,8 +33,6 @@ interface MrphItem {
 }
 
 const NOW = "2026-11-29T00:00:00.000Z";
-export const MRPH_ATTRIBUTION =
-  "Questions from Mock Reviewer PH by Carlo Dandan (github.com/carlodandan/mrph), MIT License. Unofficial practice questions, not official CSC items.";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -107,9 +107,3 @@ export function mathStarterReviewer(): BundledReviewer {
 export function bundledReviewers(): BundledReviewer[] {
   return [civilServiceReviewer(), mathStarterReviewer()];
 }
-
-/** Mock exam blueprints (counts per area). Item counts are illustrative, not official CSC figures. */
-export const CSE_MOCK_BLUEPRINTS = {
-  professional: { title: "CSE Professional mock", minutes: 190, areas: { "Verbal Ability": 40, "Numerical Ability": 40, "Analytical Ability": 40, "General Information": 10, "Philippine Constitution": 10, "RA 6713 (Code of Conduct)": 10, "Peace and Human Rights": 10, "Environmental Management": 10 } },
-  subprofessional: { title: "CSE Subprofessional mock", minutes: 160, areas: { "Verbal Ability": 40, "Numerical Ability": 40, "Clerical Ability": 40, "General Information": 10, "Philippine Constitution": 10, "RA 6713 (Code of Conduct)": 10, "Peace and Human Rights": 10, "Environmental Management": 10 } },
-} as const;
