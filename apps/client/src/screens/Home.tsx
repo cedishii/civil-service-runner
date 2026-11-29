@@ -7,6 +7,7 @@ import { characterModel, cosmeticsFor } from "../lib/catalog";
 import { level, pct, useAnalytics } from "../lib/derived";
 import { store, useStore } from "../lib/store";
 import { audio } from "../lib/audio";
+import { GameIcon } from "../components/GameIcon";
 
 type Mode = "city" | "temple";
 const MODE_NAME: Record<Mode, string> = { city: "Sky Town Dash", temple: "Ruins Run" };
@@ -92,41 +93,62 @@ export function Home({ nav }: { nav: Nav }) {
       <section className="lobby">
         <Lobby model={model} board={board ?? null} quality={settings.quality} onTapEmpty={play} />
         <div className="lobby-hud">
-          <div className="hud-top">
-            <div className="hud-card profile-card">
-              <div className="avatar">{portrait ? <img src={portrait} alt="" /> : null}<span className="lv">{lv.lvl}</span></div>
-              <div>
-                <div className="hud-label">Best run</div>
-                <div className="hud-value">{profile.bestDistance.toLocaleString()} m</div>
-                <div className="xp"><span style={{ width: `${Math.round(lv.progress * 100)}%` }} /></div>
-              </div>
+          <div className="topbar">
+            <button className="who" onClick={() => nav({ name: "tab", tab: "profile" })} aria-label={`Profile, level ${lv.lvl}`}>
+              <span className="who-portrait">{portrait ? <img src={portrait} alt="" /> : <GameIcon name="profile" size={34} />}</span>
+              <span className="who-text">
+                <span className="who-name">Runner</span>
+                <span className="who-lv">Lv {lv.lvl}<span className="who-xp"><span style={{ width: `${Math.round(lv.progress * 100)}%` }} /></span></span>
+              </span>
+            </button>
+            <div className="pills">
+              <span className="res"><GameIcon name="flame" size={26} />{a.stats.streakDays}</span>
+              <span className="res"><GameIcon name="board" size={26} />{profile.consumables.boardRides}</span>
+              <button className="res" onClick={() => nav({ name: "shop" })} aria-label={`Coins ${profile.quills}, open shop`}>
+                <GameIcon name="coin" size={26} />{profile.quills.toLocaleString()}<span className="plus">+</span>
+              </button>
             </div>
-            <button className={`hud-card goal-card ${goalDone >= goal ? "done" : ""}`} onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "practice" })}>
-              <div className="hud-label">Daily goal</div>
-              <div className="hud-value">{goalDone}/{goal}</div>
-              <div className="streak">🔥 {a.stats.streakDays}</div>
-            </button>
           </div>
-          <div className="hud-logo" aria-hidden="true">{APP_DISPLAY_NAME}</div>
-          <div className="hud-side left">
-            <button className="hud-round" onClick={() => nav({ name: "tab", tab: "reviewers" })} aria-label="Study sets">📚</button>
-            <button className="hud-round" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "notebook" })} aria-label={`Mistakes (${mistakes})`} disabled={!mistakes}>
-              📝{mistakes > 0 && <span className="badge">{mistakes > 99 ? "99+" : mistakes}</span>}
-            </button>
-            <button className="hud-round" onClick={() => nav({ name: "tab", tab: "progress" })} aria-label="Stats">📈</button>
+
+          <button className={`goalbar ${goalDone >= goal ? "done" : ""}`} onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "practice" })} aria-label={`Daily goal ${goalDone} of ${goal}`}>
+            <span className="goal-badge">{Math.min(9, Math.floor(goalDone / Math.max(1, goal / 5)))}</span>
+            <span className="goal-track">
+              <span className="goal-fill" style={{ width: `${Math.min(100, (goalDone / goal) * 100)}%` }} />
+              <span className="goal-text">Daily goal {goalDone}/{goal}</span>
+            </span>
+            <span className="goal-chest"><GameIcon name="chest" size={34} /></span>
+          </button>
+
+          <div className="chapter">
+            <button className="chev" onClick={toggleMode} aria-label="Previous game mode"><GameIcon name="arrow-left" size={30} /></button>
+            <div className="chapter-text">
+              <div className="chapter-title">{MODE_NAME[mode]}</div>
+              <div className="chapter-sub">Best run: <b>{profile.bestDistance.toLocaleString()} m</b></div>
+            </div>
+            <button className="chev" onClick={toggleMode} aria-label="Next game mode"><GameIcon name="arrow-right" size={30} /></button>
           </div>
-          <div className="hud-side right">
-            <button className="hud-round" onClick={() => nav({ name: "shop" })} aria-label="Shop">🛍️<span className="coin-tag">{profile.quills}</span></button>
-            <button className="hud-round" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "practice" })} aria-label="Practice">
-              🎯{a.stats.dueToday > 0 && <span className="badge">{a.stats.dueToday > 99 ? "99+" : a.stats.dueToday}</span>}
+
+          <div className="rail left">
+            <button className="rail-btn" onClick={() => nav({ name: "tab", tab: "reviewers" })}><GameIcon name="book" /><span>Study sets</span></button>
+            <button className="rail-btn" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "notebook" })} disabled={!mistakes}>
+              <GameIcon name="scroll" /><span>Mistakes</span>{mistakes > 0 && <i className="badge">{mistakes > 99 ? "99+" : mistakes}</i>}
             </button>
-            <button className="hud-round" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "flashcards" })} aria-label="Flashcards">🃏</button>
+            <button className="rail-btn" onClick={() => nav({ name: "tab", tab: "progress" })}><GameIcon name="chart" /><span>Stats</span></button>
           </div>
+          <div className="rail right">
+            <button className="rail-btn" onClick={() => nav({ name: "shop" })}><GameIcon name="shop" /><span>Shop</span></button>
+            <button className="rail-btn" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "practice" })}>
+              <GameIcon name="target" /><span>Practice</span>{a.stats.dueToday > 0 && <i className="badge">{a.stats.dueToday > 99 ? "99+" : a.stats.dueToday}</i>}
+            </button>
+            <button className="rail-btn" onClick={() => nav({ name: "practice", reviewerId: last?.id ?? null, mode: "flashcards" })}><GameIcon name="cards" /><span>Cards</span></button>
+            {last && <button className="rail-btn" onClick={() => nav({ name: "plan", reviewerId: last.id })}><GameIcon name="map" /><span>Plan</span></button>}
+          </div>
+
           <div className="hud-bottom">
-            <button className="mode-chip" onClick={toggleMode} aria-label={`Game mode: ${MODE_NAME[mode]}. Tap to switch.`}>
-              <span className={`dot ${mode}`} />{MODE_NAME[mode]} ⇄
+            <button className="start-btn" onClick={play}>
+              <span className="start-label">START</span>
+              <span className="start-sub"><span className={`dot ${mode}`} />{MODE_NAME[mode]}</span>
             </button>
-            <button className="tap-to-play" onClick={play}>Tap to play</button>
           </div>
         </div>
       </section>

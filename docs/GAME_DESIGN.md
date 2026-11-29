@@ -138,6 +138,13 @@ Ruins Run corners: every 120–200 m. The run-up opens on the turn side, a torch
 
 Obstacle patterns now include coin arcs (teach the jump), slalom, split choice, jump-then-slide, narrow pass and rhythm. Combos are spaced so a jump at top speed (24 m airborne) never lands inside a slide obstacle.
 
+## 8c. Trains and town pacing (as built, TD-031)
+
+- **Trains** block one lane for 20–40 m and are too tall to jump: change lanes. Patterns: one train beside you, two trains leaving a single safe lane (with jump/slide obstacles in it), switching between trains, trains plus walls, and oncoming trains (they start moving 40 m before you reach them).
+- **Fairness rules:** one lane is always free; trains keep open track before and after them so chunks never squeeze the only gap; jump and slide obstacles in the same lane are at least 18 m apart.
+- **Difficulty:** tier 2 patterns from 300 m and tier 3 from 1 km; spacing tightens to 85% by 2 km while speed rises.
+- **Start:** a 3.75 s intro (banner, 3, 2, 1, GO!), with no movement before GO.
+
 ## 9. Game modes roadmap
 
 | Mode | MVP? | Notes |

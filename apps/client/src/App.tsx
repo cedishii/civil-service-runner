@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { store, useStore } from "./lib/store";
 import { audio } from "./lib/audio";
+import { GameIcon, type IconName } from "./components/GameIcon";
 import { Home } from "./screens/Home";
 import { Play } from "./screens/Play";
 import { Reviewers } from "./screens/Reviewers";
@@ -31,6 +32,7 @@ export type Route =
 
 export type Nav = (r: Route) => void;
 
+const TAB_ICON: Record<Tab, IconName> = { home: "home", reviewers: "book", play: "play", progress: "chart", profile: "profile" };
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "⌂" },
   { id: "reviewers", label: "Reviewers", icon: "▤" },
@@ -109,8 +111,8 @@ export function App() {
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
           <button key={t.id} className={`${t.id === "play" ? "play" : ""} ${activeTab === t.id ? "active" : ""}`} onClick={() => (t.id === "home" ? home() : nav({ name: "tab", tab: t.id }))} aria-current={activeTab === t.id ? "page" : undefined}>
-            <span className="icon" aria-hidden>{t.icon}</span>
-            {t.label}
+            <span className="icon" aria-hidden><GameIcon name={TAB_ICON[t.id]} size={t.id === "play" ? 46 : 36} /></span>
+            <span className="label">{t.label}</span>
           </button>
         ))}
       </nav>

@@ -14,7 +14,7 @@ How music and sound effects work in the game, and how to replace the built-in mu
 
 - **Until a file exists, the game plays its own built-in music** for that slot. The built-in music is generated in code (no samples, no licence issues). Drop in an MP3 with the exact name and it is used automatically on the next launch. No code changes are needed.
 - **The run music builds.** Each mode's built-in score has five intensity levels that follow the distance run: about 0–120 m calm, then 450 m, 1 km and 1.8 km steps up. Layers enter on bar lines with two-bar fades, and the music eases back while a question card is open. Ruins Run starts as a mysterious drone with a lone flute. Toms and a plucked ostinato come in next, then taiko, driving strings and bass, then a group of warriors chanting ("HA!", "OH… HEY!") with brass, and finally choir, taiko rolls and a horn on the melody. Sky Town Dash opens from a filtered pad into groove, hook, arpeggio lift and full energy, with verse/chorus changes every 8 bars and rotating melodies.
-- A gentle compressor on the music bus keeps the layered sections from clipping or jumping in volume.
+- The music is built to be intense: 118–128 BPM, heavy drums and sub-bass, warrior chants from about 250 m, full force by about 1.1 km. A compressor and limiter on the music bus keep it loud without clipping, and big sound effects (jumps, crashes) briefly dip the music so they always cut through. Default music volume is 75%.
 - Music crossfades over about 1.2 s when you change screen. It keeps playing (no restart) through revives and "Run again".
 - Cues duck the music, play once, then the music comes back up.
 - Loops are seamless: files are decoded once and looped sample-accurately (no gap at the loop point).

@@ -3,6 +3,7 @@ import type { AnswerFeedback, GameQuestion, QuestionProvider, RunResult } from "
 import { AssetLibrary, FrameStats, GameView, RunSimulation, WorldView, attachInput, type Cosmetics, type Encounter, type Intent, type Loadout, type Quality } from "@app/game";
 import { QuestionCard } from "../components/QuestionCard";
 import { audio } from "../lib/audio";
+import { store } from "../lib/store";
 import { RichText } from "../components/RichText";
 
 export interface RunSettings {
@@ -38,6 +39,10 @@ interface Hud {
 }
 
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
+type IntroStage = "banner" | 3 | 2 | 1 | "go";
+const INTRO_BANNER = 1.5; // tile reveal + banner
+const COUNT = 0.75; // each of 3, 2, 1
+const INTRO_GO = INTRO_BANNER + COUNT * 3;
 
 export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a", mode = "city" }: Props) {
   const [assets, setAssets] = useState<AssetLibrary | null | "failed">(() => cachedAssets(characterModel, mode));
@@ -67,6 +72,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
   const [toast, setToast] = useState<Toast | null>(null);
   const [canRevive, setCanRevive] = useState(false);
   const statsRef = useRef(new FrameStats());
+  // pre-run intro: tile reveal + area banner, then 3, 2, 1, GO! (the run is frozen until GO)
+  const [intro, setIntro] = useState<IntroStage | null>("banner");
 
   const showToast = (text: string, kind: Toast["kind"]) => {
     const id = Date.now() + Math.random();
@@ -162,10 +169,16 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       setState(sim.state);
     });
 
-    const detach = attachInput(canvas, (i: Intent) => sim.input(i), () => {
+    // nothing moves before GO: input is ignored and the simulation doesn't advance
+    let live = false;
+    const detach = attachInput(canvas, (i: Intent) => live && sim.input(i), () => {
+      if (!live) return;
       sim.pause();
       setState(sim.state);
     });
+    let introT = 0;
+    let stage: IntroStage = "banner";
+    const world = view as unknown as { introT?: number };
 
     let last = performance.now();
     let raf = 0;
@@ -174,20 +187,34 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       const dt = (t - last) / 1000;
       last = t;
       statsRef.current.add(dt * 1000);
-      sim.update(dt);
+      if (!live) {
+        introT += Math.min(dt, 0.05);
+        const next: IntroStage = introT < INTRO_BANNER ? "banner" : introT < INTRO_BANNER + COUNT ? 3 : introT < INTRO_BANNER + COUNT * 2 ? 2 : introT < INTRO_GO ? 1 : "go";
+        if (next !== stage) {
+          stage = next;
+          setIntro(next);
+          if (next === "go") audio.sfx("powerup", { volume: 0.9, rate: 1.1, vary: 0 });
+          else if (typeof next === "number") audio.sfx("click", { volume: 1, rate: [1.5, 1.25, 1.0][3 - next], vary: 0 });
+        }
+        if (world.introT !== undefined) world.introT = Math.min(1, introT / INTRO_GO);
+        if (introT >= INTRO_GO) {
+          live = true;
+          setTimeout(() => setIntro(null), 650);
+        }
+      } else sim.update(dt);
       view.render(dt);
       // the soundtrack builds with the run: mysterious at first, full force after ~1.8 km;
       // it eases back while a question is open so the player can think
       const d = sim.z;
-      let lvl = d < 120 ? 0 : d < 450 ? 1 : d < 1000 ? 2 : d < 1800 ? 3 : 4;
-      if (sim.state === "question" || sim.state === "feedback") lvl = Math.min(lvl, 1);
+      let lvl = !live ? 0 : d < 250 ? 1 : d < 600 ? 2 : d < 1100 ? 3 : 4;
+      if (sim.state === "question" || sim.state === "feedback") lvl = Math.min(lvl, 2);
       if (sim.state === "crashed" || sim.state === "over") lvl = 0;
       if (lvl !== musicLevel) {
         musicLevel = lvl;
         audio.setIntensity(lvl);
       }
       // footsteps follow the running speed (stone in the city, grass in the ruins)
-      if (sim.state === "running" && !sim.jumping && !sim.sliding && !sim.boardActive) {
+      if (live && sim.state === "running" && !sim.jumping && !sim.sliding && !sim.boardActive) {
         stepTimer -= dt;
         if (stepTimer <= 0) {
           stepTimer = 0.36 * Math.sqrt(10 / Math.max(10, sim.speed));
@@ -237,11 +264,13 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
   return (
     <div className="run">
       <canvas ref={canvasRef} aria-label="Runner game. Swipe or use arrow keys." />
+      {intro !== null && <IntroOverlay stage={intro} mode={mode} />}
       <div className="hud">
         <button
           className="pill"
           aria-label="Pause"
           onClick={() => {
+            if (intro !== null && intro !== "go") return;
             sim?.pause();
             setState(sim?.state ?? "paused");
           }}
@@ -374,6 +403,40 @@ async function loadAssets(model: string, mode: "city" | "temple", onProgress: (d
   assetCache.clear(); // keep one world in memory
   assetCache.set(key, lib);
   return lib;
+}
+
+/** The start sequence: a tile reveal with the area banner, then 3, 2, 1, GO! */
+function IntroOverlay({ stage, mode }: { stage: IntroStage; mode: "city" | "temple" }) {
+  const best = store.state.profile.bestDistance;
+  const cols = 7;
+  const rows = 14;
+  const [tiles] = useState(() => Array.from({ length: cols * rows }, (_, i) => i));
+  return (
+    <div className="intro" aria-live="assertive">
+      <div className="intro-tiles" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }} aria-hidden="true">
+        {tiles.map((i) => {
+          const r = Math.floor(i / cols);
+          const c = i % cols;
+          // dissolve diagonally from the top-left, with a little randomness, like a page of tiles flipping away
+          const delay = (r + c) * 0.045 + ((i * 37) % 7) * 0.02;
+          return <span key={i} style={{ animationDelay: `${delay}s` }} />;
+        })}
+      </div>
+      {stage === "banner" && (
+        <div className="intro-banner">
+          <div className={`intro-emblem ${mode}`}>{mode === "temple" ? "🗿" : "🏰"}</div>
+          <div className="intro-title">{mode === "temple" ? "Ruins Run" : "Sky Town Dash"}</div>
+          <div className="intro-sub">{mode === "temple" ? "Jungle Causeway" : "Market Quarter"}</div>
+          <div className="intro-goal">{best > 0 ? <>Beat your best: <b>{best.toLocaleString()} m</b></> : <>Run as far as you can!</>}</div>
+        </div>
+      )}
+      {stage !== "banner" && (
+        <div key={String(stage)} className={`intro-count ${stage === "go" ? "go" : ""}`}>
+          {stage === "go" ? "GO!" : stage}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const TIPS = [

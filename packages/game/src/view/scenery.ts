@@ -176,7 +176,29 @@ export function buildTile(lib: AssetLibrary, variant: number, quality: "low" | "
         if (quality !== "low" && rng.next() < 0.6) parts.push(place(lib, rng.pick(["p:flowers", "p:flowers-tall", "p:grass", "p:plant", "p:mushrooms"]), side * (5.4 + rng.next()), 0, gapZ + 1.2, rng.next() * 6, KIT * 0.9));
         z = gapZ + 2.4;
       }
-      if (quality !== "low") for (let k = 0; k < 3; k++) parts.push(place(lib, rng.pick(["tree", "tree-high", "tree-high-round", "p:tree-pine"]), side * (12 + rng.next() * 4), 0, 4 + rng.next() * 32, rng.next() * 6, KIT * (0.9 + rng.next() * 0.5)));
+      // a second, taller row behind the street: depth and a layered skyline
+      if (quality !== "low") {
+        let rz = rng.next() * 4;
+        while (rz < TILE - 6) {
+          const cols = rng.int(2, 3);
+          const h = townhouse(lib, rng, cols, rng.int(3, 4), side > 0 ? "-x" : "+x");
+          h.position.set(side > 0 ? 10.6 : -10.6 - KIT, 0, rz);
+          parts.push(h);
+          rz += cols * KIT + 0.4 + rng.next() * 2.5;
+        }
+        for (let k = 0; k < 2; k++) parts.push(place(lib, rng.pick(["tree-high", "tree-high-round", "p:tree-pine"]), side * (17 + rng.next() * 4), 0, 4 + rng.next() * 32, rng.next() * 6, KIT * (1.1 + rng.next() * 0.5)));
+      }
+      // kerbside life: barrels, crates, benches and flower pots by the doors
+      for (let kz = 2 + rng.next() * 4; kz < TILE - 2; kz += 6 + rng.next() * 5) {
+        const pick = rng.next();
+        const kx = side * (5.5 + rng.next() * 0.3);
+        if (pick < 0.35) {
+          parts.push(place(lib, "p:barrel", kx, 0, kz, rng.next() * 6, 1.6));
+          parts.push(place(lib, "p:crate", kx, 0, kz + 0.9, rng.next(), 1.5));
+          if (rng.next() < 0.5) parts.push(place(lib, "p:crate", kx, 0.75, kz + 0.9, rng.next(), 1.3));
+        } else if (pick < 0.6) parts.push(place(lib, "stall-bench", kx + side * 0.2, 0, kz, side > 0 ? Math.PI : 0, KIT * 0.9));
+        else if (pick < 0.8 && quality !== "low") parts.push(place(lib, rng.pick(["p:flowers-tall", "p:plant", "p:flowers"]), kx, 0, kz, rng.next() * 6, KIT * 1.1));
+      }
     }
   } else {
     // bridge stretch: banners on the rails and a view down to the islands

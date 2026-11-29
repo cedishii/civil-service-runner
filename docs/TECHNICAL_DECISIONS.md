@@ -38,6 +38,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-028 | Visual overhaul on Kenney CC0 kits (Fantasy Town, Platformer, Mini Characters) with a new WorldView; procedural view kept as a fallback | Accepted |
 | TD-029 | Game modes as a sim option (`city`, `temple`); WebAudio engine with file-or-generated music and Kenney CC0 sound effects | Accepted |
 | TD-030 | World areas per mode (view-only), lazily built tiles by area/kind, 3D lobby with an activity scheduler, layered intensity music | Accepted |
+| TD-031 | Trains as a long obstacle kind with a length; town pacing; gated start countdown; louder mastered music | Accepted |
 
 ---
 
@@ -270,3 +271,12 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Lobby:** `view/lobby.ts` renders the rooftop hideout at up to ~40 fps and runs an activity scheduler (walk/face/animation/sit/effect steps) that never repeats the previous activity and always returns to idle; tapping the character triggers a wave.
 - **Music:** `lib/music.ts` scores with five layers each; the level follows run distance, steps one layer per bar with two-bar fades, and eases back during questions. A compressor on the music bus prevents clipping. Measured offline: Ruins Run rises from −25 to −17 dB RMS and City from −27.5 to −20.6 dB, with peaks of 0.71 or less at default volume. Drop-in stems (`<name>-2.mp3` .. `-5.mp3`) are supported.
 - **Trade-offs:** synthesised chants and choir are stylised rather than realistic; recorded or AI-generated stems will sound richer (docs/AUDIO.md has prompts). Mixamo-style mocap isn't used (needs an Adobe account); lobby activities use the kit's clips plus procedural motion.
+
+## TD-031: Trains, pacing, countdown and louder music
+
+- **Date:** 2026-11-30 · **Status:** Accepted (owner: "the long lane-blocking obstacles are important"; the town was too easy; the music too chill; wanted a start countdown and a livelier lobby UI)
+- **Trains:** a new obstacle kind `train` with `len` (metres, centred on `z`), bounds 0–3.2 m (too tall to jump), town only. Collision, culling, revive clearing and moving (`vz`, wakes 40 m before the front) use the train's half length (`halfDepth`). Eight templates (side, tease, pair, switch, wall, maze, double, moving). Rules enforced by tests: at every point in a template one lane is free (`templateIsPassable`); every train keeps 6 m before and 10 m after it inside its chunk, so trains in neighbouring chunks never squeeze the only gap. The view builds trains per area (`view/trains.ts`).
+- **Pacing:** tiers unlock at 300 m / 1 km; the town favours train templates (45%) and compresses chunks to 85% by ~2 km (`paceAt`), train lengths included. The autopilot fairness test now runs 2.5 km on 25 seeds and changes lanes in the air, like a player. Two old combos (funnel, stairs) were widened because a jump at top speed (~24 m) landed in the slide obstacle.
+- **Countdown:** the run screen freezes the simulation and ignores input during a 3.75 s intro (tile reveal + banner, then 3/2/1); the world view's `introT` drives a camera arc that stays within the path's width. The music sits at level 0 until GO.
+- **Music:** scores at 118/128 BPM, sub-bass, waveshaper saturation, a convolution hall on chants/brass/choir, a sidechain pump in the town, chants from level 2, and an impact on each step up. Bus: compressor (−20 dB, 3:1) → limiter (−1.5 dB). Measured offline at the 75% default: Ruins −12.5 → −9 dB RMS, town −14.4 → −11.2 dB, peaks ≤ 0.76 (about 8–12 dB louder than v0.5 with headroom kept). A first attempt with heavy makeup gain measured −6.5 dB and pinned the limiter; it was rejected as crushed. Chant and choir voice counts were reduced to keep phone CPU in check.
+- **UI:** hand-drawn SVG icons (`components/GameIcon.tsx`) replace emoji; the lobby HUD and tab bar follow the owner's reference screenshots for structure and polish, with our own art and identity.

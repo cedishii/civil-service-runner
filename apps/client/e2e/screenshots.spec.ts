@@ -5,7 +5,7 @@ test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const shot = (page: Page, name: string) => page.screenshot({ path: `docs/screenshots/${name}.jpg`, type: "jpeg", quality: 82 });
 
 test("capture screenshots", async ({ page }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(900_000);
   await page.addInitScript(() => localStorage.setItem("e2e-hooks", "1"));
   await page.goto("/");
   await page.getByText("Daily goal").waitFor();

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AnswerInput, GameQuestion, QuestionProvider, QuestionRequest } from "@app/contracts";
 import { RunSimulation, type Intent } from "../src/sim/simulation";
-import { TEMPLATES, rowIsPassable } from "../src/sim/track";
-import { laneX, speedAt } from "../src/sim/constants";
+import { TEMPLATES, halfDepth, rowIsPassable, templateIsPassable } from "../src/sim/track";
+import { laneX, paceAt, speedAt } from "../src/sim/constants";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -48,24 +48,31 @@ function run(sim: RunSimulation, seconds: number, each?: (s: RunSimulation) => v
 
 /** Simple autopilot: dodges what is directly ahead. Used to prove the track is fair. */
 function autopilot(sim: RunSimulation) {
-  if (sim.jumping || sim.sliding) return;
+  const busy = sim.jumping || sim.sliding; // lane changes are still allowed in the air or mid-slide
+  // obstacles overlapping [from, to] metres ahead in a lane (trains count over their whole length)
   const blockers = (lane: number, from: number, to: number) =>
-    sim.entities.filter((e) => e.lane === lane && e.z - sim.z > from && e.z - sim.z < to && ["low", "high", "wall", "cart"].includes(e.kind));
+    sim.entities.filter((e) => {
+      if (e.lane !== lane || !["low", "high", "wall", "cart", "train"].includes(e.kind)) return false;
+      const h = halfDepth(e);
+      return e.z + h - sim.z > from && e.z - h - sim.z < to;
+    });
   const v = sim.speed;
-  const near = blockers(sim.lane, 0, v * 0.7 + 4).sort((a, b) => a.z - b.z)[0];
+  const near = blockers(sim.lane, 0, v * 0.7 + 4).sort((a, b) => a.z - halfDepth(a) - (b.z - halfDepth(b)))[0];
   if (!near) return;
-  const d = near.z - sim.z;
+  const d = near.z - halfDepth(near) - sim.z;
   if (near.kind === "low") {
-    if (d < 0.35 * v + 0.6) sim.input("jump");
+    if (!busy && d < 0.35 * v + 0.6) sim.input("jump");
     return;
   }
   if (near.kind === "high") {
-    if (d < 0.3 * v + 0.5) sim.input("slide");
+    if (!busy && d < 0.3 * v + 0.5) sim.input("slide");
     return;
   }
-  // wall/cart: head for the nearest lane that stays clear, stepping through a lane only if it is clear for now
+  // wall/cart/train: head for the nearest lane that stays clear, stepping through a lane only if it is clear for now
   const clearFor = (l: number, to: number) => blockers(l, -2, to).every((e) => e.kind === "low" || e.kind === "high");
-  const safe = [0, 1, 2].filter((l) => l !== sim.lane && clearFor(l, v * 0.7 + 14)).sort((a, b) => Math.abs(a - sim.lane) - Math.abs(b - sim.lane));
+  // don't swerve into a jump/slide obstacle that's too close to react to
+  const roomy = (l: number) => blockers(l, -1, 3).length === 0;
+  const safe = [0, 1, 2].filter((l) => l !== sim.lane && clearFor(l, Math.max(d + 6, 8)) && roomy(l)).sort((a, b) => Math.abs(a - sim.lane) - Math.abs(b - sim.lane));
   const target = safe[0];
   if (target === undefined) return;
   const step = target < sim.lane ? sim.lane - 1 : sim.lane + 1;
@@ -75,6 +82,30 @@ function autopilot(sim: RunSimulation) {
 describe("track templates", () => {
   it("never block all three lanes with walls or carts in one row", () => {
     for (const tpl of TEMPLATES) for (const row of tpl.rows) expect(rowIsPassable(row), tpl.name).toBe(true);
+  });
+  it("always leave a free lane along the whole template, trains included", () => {
+    for (const tpl of TEMPLATES) expect(templateIsPassable(tpl), tpl.name).toBe(true);
+  });
+  it("keep every train inside its chunk with open track around it (no squeeze where chunks meet)", () => {
+    for (const tpl of TEMPLATES) for (const row of tpl.rows) for (const i of row.items) if (i.kind === "train") {
+      expect(row.dz - (i.len ?? 0) / 2, tpl.name).toBeGreaterThanOrEqual(6);
+      expect(row.dz + (i.len ?? 0) / 2, tpl.name).toBeLessThanOrEqual(tpl.length - 10);
+    }
+  });
+  it("town runs get trains and tighter spacing as they go; ruins runs never get trains", () => {
+    const city = new RunSimulation({ seed: "trains", provider: noQuestions, encounterSpacing: null });
+    const ruins = new RunSimulation({ seed: "trains", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    // walk the track generator 2 km forward without playing (nothing is culled)
+    for (const sim of [city, ruins]) {
+      sim.z = 2000;
+      (sim as unknown as { fillTrack(): void }).fillTrack();
+    }
+    const trains = city.entities.filter((e) => e.kind === "train");
+    expect(trains.length).toBeGreaterThan(8);
+    expect(trains.some((e) => (e.len ?? 0) >= 30)).toBe(true);
+    expect(ruins.entities.some((e) => e.kind === "train")).toBe(false);
+    expect(paceAt(0)).toBe(1);
+    expect(paceAt(2500)).toBeCloseTo(0.85);
   });
 });
 
@@ -148,11 +179,11 @@ describe("runner simulation", () => {
     expect(sim.shield).toBe(false);
   });
 
-  it("the autopilot survives 1.5 km on 25 seeds (the track is always fair)", () => {
+  it("the autopilot survives 2.5 km on 25 seeds (the track is always fair, at full difficulty too)", () => {
     for (let s = 0; s < 25; s++) {
       const sim = new RunSimulation({ seed: `fair-${s}`, provider: noQuestions, encounterSpacing: null });
       let guard = 0;
-      while (sim.z < 1500 && sim.state === "running" && guard++ < 60 * 200) {
+      while (sim.z < 2500 && sim.state === "running" && guard++ < 60 * 300) {
         autopilot(sim);
         sim.tick();
       }
@@ -173,14 +204,14 @@ describe("question encounters", () => {
     const c = clock();
     const provider = new FakeProvider(2);
     const sim = new RunSimulation({ seed: "gate", provider, encounterSpacing: [80, 80], now: c.now });
-    sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+    sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart", "train"].includes(e.kind));
     const events: string[] = [];
     sim.on((e) => events.push(e.type));
     // stay in the left lane (choice 0 = correct)
     sim.input("left");
     let slowSeen = false;
     for (let i = 0; i < 60 * 60 && !events.includes("gateResolved"); i++) {
-      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart", "train"].includes(e.kind));
       c.advance(16);
       sim.tick();
       if (sim.timeScale < 1) slowSeen = true;
@@ -202,7 +233,7 @@ describe("question encounters", () => {
     const sim = new RunSimulation({ seed: "cp", provider, encounterSpacing: [60, 60], calmMode: true });
     let asked = 0;
     for (let i = 0; i < 60 * 120 && asked < 3; i++) {
-      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart", "train"].includes(e.kind));
       sim.tick();
       if (sim.state === "question") {
         const zBefore = sim.z;
@@ -352,7 +383,7 @@ describe("temple mode", () => {
   const runTo = (sim: RunSimulation, z: number, each?: () => void) => {
     let guard = 0;
     while (sim.z < z && sim.state === "running" && guard++ < 60 * 120) {
-      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart"].includes(e.kind));
+      sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart", "train"].includes(e.kind));
       each?.();
       sim.tick();
     }

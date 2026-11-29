@@ -132,7 +132,7 @@ const DEFAULT_SETTINGS: Settings = {
   freeBaseUrl: "",
   aiDoubleCheck: true,
   masterVolume: 0.8,
-  musicVolume: 0.6,
+  musicVolume: 0.75,
   sfxVolume: 0.8,
   musicMuted: false,
   sfxMuted: false,

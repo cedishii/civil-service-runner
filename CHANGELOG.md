@@ -2,6 +2,18 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-30
+
+### Added
+- **Long trains in Sky Town Dash:** caravans of painted wagons (Market Quarter), cargo trains of crates and barrels (Skyship Docks) and armoured supply trains (Castle Ramparts) block a whole lane for 20–40 m. There are patterns where two trains leave one safe lane, trains you switch between, trains combined with walls and jump/slide obstacles, and oncoming trains with headlamps.
+- **Start sequence:** a tile reveal into the level, a banner with the mode, area and your best to beat, then 3, 2, 1, GO! with sound and a camera sweep from the runner's face to the chase view. Nothing moves and input is ignored until GO.
+- **Game-style lobby UI:** a top resource bar (profile, streak, board rides, coins), a striped daily-goal bar with a reward chest, a chapter-style mode title with arrows, labelled icon rails, a big START button, chunky illustrated bottom tabs, and a full set of hand-drawn icons.
+- Town streets: a second, taller row of buildings, kerbside barrels, crates, benches and flowers, bunting strung across the street, and a castle on the horizon.
+
+### Changed
+- **Music is much more intense:** faster tempos, heavier drums and sub-bass, saturation, a hall for the chants and brass, warrior chants from 250 m (louder, with a deeper octave), impacts when the music steps up, and full intensity by ~1.1 km. A compressor and limiter on the music bus make it loud without clipping; big sound effects briefly dip the music. Default music volume is 75%.
+- **Harder town runs:** more frequent obstacles (trains favoured), difficulty tiers unlock sooner (300 m, 1 km), and chunks tighten to 85% of their length by ~2 km. Combos that couldn't be dodged at top speed were widened.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

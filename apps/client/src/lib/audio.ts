@@ -31,6 +31,7 @@ class AudioEngine {
   private master!: GainNode;
   private musicBus!: GainNode;
   private sfxBus!: GainNode;
+  private duck!: GainNode;
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private settings: AudioSettings = { masterVolume: 0.8, musicVolume: 0.6, sfxVolume: 0.8, musicMuted: false, sfxMuted: false };
   private track: Track = null;
@@ -45,14 +46,24 @@ class AudioEngine {
       this.master = this.ctx.createGain();
       this.musicBus = this.ctx.createGain();
       this.sfxBus = this.ctx.createGain();
-      // glue and protect the music: a gentle compressor so layered sections never clip or jump
+      // loud but clean: glue compressor -> makeup gain -> brick-wall limiter, then a duck that dips
+      // the music under big sound effects so jumps, crashes and coins always cut through
       const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -16;
-      comp.knee.value = 10;
-      comp.ratio.value = 4;
-      comp.attack.value = 0.006;
-      comp.release.value = 0.25;
-      this.musicBus.connect(comp).connect(this.master);
+      comp.threshold.value = -20;
+      comp.knee.value = 8;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.004;
+      comp.release.value = 0.18;
+      const makeup = this.ctx.createGain();
+      makeup.gain.value = 1.0;
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1.5;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.08;
+      this.duck = this.ctx.createGain();
+      this.musicBus.connect(comp).connect(makeup).connect(limiter).connect(this.duck).connect(this.master);
       this.sfxBus.connect(this.master);
       this.master.connect(this.ctx.destination);
       this.apply();
@@ -99,6 +110,13 @@ class AudioEngine {
       g.gain.value = opts.volume ?? 1;
       src.connect(g).connect(this.sfxBus);
       src.start();
+      // big effects briefly dip the music so they're always heard
+      if ((opts.volume ?? 1) >= 0.55 && this.duck) {
+        const t = this.ctx.currentTime;
+        this.duck.gain.cancelScheduledValues(t);
+        this.duck.gain.setTargetAtTime(0.7, t, 0.01);
+        this.duck.gain.setTargetAtTime(1, t + 0.12, 0.12);
+      }
     });
   }
 

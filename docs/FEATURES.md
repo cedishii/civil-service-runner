@@ -85,6 +85,12 @@ Notes on the as-built implementation:
 | F-87 | Larger, detailed, per-area obstacles and new designed obstacle patterns | Game | | Tested | 7 | TD-030 |
 | F-88 | Living world: torches, waterfalls, rivers, mist, flags, skyships, birds | Game | | Implemented | 7 | TD-030 |
 | F-89 | Layered music that builds with the run (warrior chants in Ruins Run), stems support | Game | | Tested | 7 | TD-030 |
+| F-90 | Long lane-blocking trains (3 area looks, moving trains) and train patterns | Game | | Tested | 7 | TD-031 |
+| F-91 | Progressive town difficulty: earlier tiers, tighter spacing, fair combos | Game | | Tested | 7 | TD-031 |
+| F-92 | Start sequence: tile reveal, area banner, 3-2-1-GO countdown, input gated | Game | | Tested | 7 | TD-031 |
+| F-93 | Louder, more intense mastered music; SFX ducking | Game | | Tested | 7 | TD-031 |
+| F-94 | Game-style lobby UI and illustrated tab bar with hand-drawn icons | Platform | | Tested | 7 | TD-031 |
+| F-95 | Richer town streets: back row of buildings, kerbside props, bunting, landmark castle | Game | | Implemented | 7 | TD-031 |
 
 ## Details of MVP features
 

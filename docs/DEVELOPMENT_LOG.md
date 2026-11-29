@@ -2,6 +2,13 @@
 
 Significant sessions only, newest first.
 
+## 2026-11-30 (later): trains, intensity, countdown, game UI (v0.6.0)
+
+- Music: rebuilt both scores for intensity; measured offline. A first mastering pass hit −6.5 dB RMS with the limiter pinned and flat levels, so it was rejected; the final mix is −12.5 → −9 dB (Ruins) and −14.4 → −11.2 dB (town) with peaks ≤ 0.76.
+- Trains: sim kind with length, templates, pacing, view per area. The fairness autopilot (now 2.5 km, lane changes in the air) found real squeezes where chunks met, and two old combos that couldn't be dodged at top speed; template rules and spacing fixed them.
+- Countdown with gated input and a camera arc; e2e test proves nothing moves before GO in both modes.
+- Lobby UI rebuilt after the owner's references (resource bar, goal bar with chest, chapter title, labelled rails, START button, illustrated tabs, SVG icons). Town streets got a back row of buildings, props, bunting and a landmark.
+
 ## 2026-11-30: lobby, world areas, Ruins readability, building music (v0.5.0)
 
 - Inspected: the home screen had no scene; each mode cycled a few variants of one 40 m stretch; the Ruins path was level with the surrounding ground with corners every 200–320 m; obstacles were small kit pieces; music was fixed loops.

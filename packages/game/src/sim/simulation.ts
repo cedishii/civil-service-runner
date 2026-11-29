@@ -15,6 +15,7 @@ import {
   JUMP_SEC,
   jumpCurve,
   JUNCTION_ALIGN,
+  paceAt,
   TURN_WINDOW,
   CHASER_SEC,
   LANE_CHANGE_SEC,
@@ -38,7 +39,7 @@ import {
   tierAt,
 } from "./constants";
 import { Rng } from "./rng";
-import { OBSTACLE_BOUNDS, OBSTACLE_HALF_DEPTH, TrackGenerator, type Entity, type ObstacleKind } from "./track";
+import { OBSTACLE_BOUNDS, TrackGenerator, halfDepth, type Entity, type ObstacleKind } from "./track";
 
 export type Intent = "left" | "right" | "jump" | "slide" | "board";
 export type SimState = "running" | "question" | "feedback" | "paused" | "crashed" | "over";
@@ -203,6 +204,7 @@ export class RunSimulation {
     this.loadout = opts.loadout ?? {};
     this.mode = opts.mode ?? "city";
     this.track.allowCarts = this.mode === "city";
+    this.track.allowTrains = this.mode === "city";
     this.boardChargesLeft = this.loadout.board ? (this.loadout.boardCharges ?? 0) : 0;
     if (this.loadout.startShield) this.shield = true;
     if (this.loadout.startMultiplier) this.multiplier = Math.min(5, Math.max(1, this.loadout.startMultiplier));
@@ -275,7 +277,7 @@ export class RunSimulation {
     this.quills -= fromRun;
     this.walletSpent = REVIVE_COST - fromRun;
     this.walletForRevive -= this.walletSpent;
-    this.entities = this.entities.filter((e) => !(isObstacle(e.kind) && e.z < this.z + 40));
+    this.entities = this.entities.filter((e) => !(isObstacle(e.kind) && e.z - halfDepth(e) < this.z + 40));
     this.invulnT = INVULNERABLE_SEC * 2;
     this.state = "running";
     return true;
@@ -396,7 +398,7 @@ export class RunSimulation {
     this.speed = speedAt(this.z) * (this.stumbleT > 0 && !steady ? STUMBLE_SPEED_FACTOR : 1);
     this.z += this.speed * dt;
     // carts only start rolling when close, so they stay inside their own chunk
-    for (const e of this.entities) if (e.vz && e.z - this.z < CART_WAKE_DISTANCE) e.z += e.vz * dt;
+    for (const e of this.entities) if (e.vz && e.z - halfDepth(e) - this.z < CART_WAKE_DISTANCE + (e.kind === "train" ? 15 : 0)) e.z += e.vz * dt;
 
     if (this.mode === "temple") {
       this.chaser = Math.max(0, this.chaser - dt / CHASER_SEC);
@@ -415,7 +417,7 @@ export class RunSimulation {
     this.updateEncounters();
     this.collide();
     this.fillTrack();
-    this.entities = this.entities.filter((e) => e.z > this.z - 12 && !e.collected);
+    this.entities = this.entities.filter((e) => e.z + (e.kind === "train" ? halfDepth(e) : 0) > this.z - 12 && !e.collected);
   }
 
   // ---------- internals ----------
@@ -475,7 +477,7 @@ export class RunSimulation {
       }
       if (!isObstacle(e.kind)) continue;
       const kind = e.kind as ObstacleKind;
-      if (dz > OBSTACLE_HALF_DEPTH[kind] + PLAYER_HALF_DEPTH) continue;
+      if (dz > halfDepth(e) + PLAYER_HALF_DEPTH) continue;
       const dx = Math.abs(laneX(e.lane) - this.x);
       if (dx > 0.9 + PLAYER_HALF_WIDTH) continue;
       const [bottom, top] = OBSTACLE_BOUNDS[kind];
@@ -654,6 +656,7 @@ export class RunSimulation {
         this.placeEncounter();
         this.nextEncounterZ = this.track.cursor + this.rng.int(this.spacing[0], this.spacing[1]);
       } else {
+        if (this.mode === "city") this.track.pace = paceAt(this.track.cursor);
         this.entities.push(...this.track.chunk(tierAt(this.track.cursor)));
       }
     }
@@ -733,7 +736,7 @@ export class RunSimulation {
 }
 
 function isObstacle(kind: string): boolean {
-  return kind === "low" || kind === "high" || kind === "wall" || kind === "cart";
+  return kind === "low" || kind === "high" || kind === "wall" || kind === "cart" || kind === "train";
 }
 function isPickup(kind: string): boolean {
   return kind === "quill" || kind === "magnet" || kind === "shield" || kind === "double";

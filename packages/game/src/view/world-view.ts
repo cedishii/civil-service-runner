@@ -8,6 +8,7 @@ import { buildCloud, buildIsland } from "./scenery";
 import { buildCorner, buildTempleTile } from "./temple-scenery";
 import { buildCityTile } from "./city-scenery";
 import { buildObstacle } from "./obstacles";
+import { buildTrain } from "./trains";
 import { Birds, animateLive, animateShared } from "./living";
 import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type Palette, type TileKind } from "./sections";
 import { Drifters, Particles, SpeedLines } from "./vfx";
@@ -98,6 +99,8 @@ export class WorldView {
   private slideBlend = 0;
   private camDip = 0;
   private camHint = 0;
+  /** Pre-run intro (0..1): the camera sweeps from the runner's face round to the chase view. */
+  introT = 1;
   private landingUntil = 0;
 
   constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string, mode: GameMode = "city") {
@@ -389,6 +392,17 @@ export class WorldView {
     }
     this.camHint = THREE.MathUtils.damp(this.camHint, hint, 4, dt);
     this.camera.lookAt(this.camX * 0.45 + this.camHint, 1.3 + sim.y * 0.45 - dip * 0.5, pz + 10);
+    if (this.introT < 1) {
+      // start in front of the runner looking at them, then swing round behind on an arc
+      const k = THREE.MathUtils.smootherstep(this.introT, 0, 1);
+      const ang = (1 - k) * Math.PI * 0.95;
+      const r = THREE.MathUtils.lerp(5.2, 7.6, k);
+      // stay within the path's width and arc up and over, so scenery beside the path never blocks the shot
+      const from = new THREE.Vector3(sim.x + Math.sin(ang) * 2.2, THREE.MathUtils.lerp(2.3, 4.3, k) + Math.sin(ang) * 3.2, pz - Math.cos(ang) * r);
+      this.camera.position.copy(from);
+      const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(sim.x, 1.5, pz), new THREE.Vector3(this.camX * 0.45, 1.3, pz + 10), k);
+      this.camera.lookAt(look);
+    }
     const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.45 + (sim.boardActive ? 3 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
@@ -402,7 +416,8 @@ export class WorldView {
     const root = this.rig.root;
     // state machine driven by the simulation
     const falling = this.isFalling();
-    if (sim.state === "crashed" || sim.state === "over") this.play("die", 0.08, true);
+    if (this.introT < 1) this.play(this.introT > 0.82 ? "crouch" : "idle", 0.25); // ready… set…
+    else if (sim.state === "crashed" || sim.state === "over") this.play("die", 0.08, true);
     else if (sim.state !== "running") this.play("idle", 0.25);
     else if (sim.sliding) this.play("sit", 0.07); // legs forward: a feet-first slide pose
     else if (sim.jumping) {
@@ -560,6 +575,13 @@ export class WorldView {
   private makeEntity(e: Entity): THREE.Object3D {
     const lib = this.lib;
     if (e.kind === "junction") return new THREE.Group(); // drawn by the corner piece and the bent path
+    if (e.kind === "train") {
+      const g = buildTrain(lib, sectionAtZ(this.mode, e.z).id, e.len ?? 20, e.id, !!e.vz);
+      g.position.set(laneX(e.lane), 0, e.z);
+      g.traverse((o) => o.userData.anim && this.liveEntities.add(o));
+      g.userData.dispose = () => g.traverse((o) => this.liveEntities.delete(o));
+      return g;
+    }
     if (e.kind === "low" || e.kind === "high" || e.kind === "wall" || e.kind === "cart") {
       const g = buildObstacle(lib, sectionAtZ(this.mode, e.z).id, e.kind, e.id);
       g.position.set(laneX(e.lane), 0, e.z);

@@ -17,9 +17,10 @@ npx playwright test      # end-to-end on the production build (vite preview)
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit tests (7 files, 74 tests) | `npx vitest run` | **74 passed** |
+| Unit tests (7 files, 77 tests; fairness autopilot 2.5 km × 25 seeds) | `npx vitest run` | **77 passed** |
 | Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
-| End-to-end (runner, import, temple mode, screens) | `npx playwright test` | **passed** |
+| End-to-end (runner, import, temple mode, screens, countdown gating in both modes) | `npx playwright test` | **passed** |
+| Visual QA: trains in each town area | `ART_QA=1 npx playwright test art-trains` | **reviewed** |
 | Visual QA frames (both modes: jump apex, slide, corner, pursuers) | `ART_QA=1 npx playwright test art` | **reviewed** |
 | Visual QA: every world area, corner and gateway in both modes; lobby activities | `ART_QA=1 npx playwright test art-sections art-lobby` | **reviewed** |
 | Audio QA: offline render of each score across 5 intensity levels (loudness per level, peaks, WAV previews) | `ART_QA=1 npx playwright test audio-qa` | **Ruins −25→−17 dB, City −27.5→−20.6 dB, peaks ≤ 0.71** |

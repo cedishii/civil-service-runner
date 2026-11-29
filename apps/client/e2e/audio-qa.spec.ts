@@ -8,21 +8,24 @@ test.skip(!process.env.ART_QA, "audio QA only");
 
 for (const name of (process.env.SCORES ?? "TempleScore,CityScore,MenuScore").split(",")) {
   test(`render ${name}`, async ({ page }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(600_000);
     await page.addInitScript(() => localStorage.setItem("e2e-hooks", "1"));
     await page.goto("/");
     await page.waitForFunction(() => !!(window as any).__music);
     const res = await page.evaluate(async (name) => {
       const SR = 44100;
-      const SEG = name === "MenuScore" ? 30 : 14; // seconds per intensity level
+      const SEG = name === "MenuScore" ? 20 : 10; // seconds per intensity level
       const levels = name === "MenuScore" ? 1 : 5;
       const ctx = new OfflineAudioContext(2, SR * SEG * levels, SR);
       const out = ctx.createGain();
-      out.gain.value = 0.6; // the default music volume
+      out.gain.value = 0.75; // the default music volume
       // same compressor as the game's music bus
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.006; comp.release.value = 0.25;
-      out.connect(comp).connect(ctx.destination);
+      comp.threshold.value = -20; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.18;
+      const makeup = ctx.createGain(); makeup.gain.value = 1.0;
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+      out.connect(comp).connect(makeup).connect(lim).connect(ctx.destination);
       const Score = (window as any).__music[name];
       const s = new Score(ctx, out);
       (s as any).nextTime = 0.05;

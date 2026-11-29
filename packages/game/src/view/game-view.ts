@@ -325,6 +325,11 @@ export class GameView {
         m.position.set(x, 1.0, e.z);
         return m;
       }
+      case "train": {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.0, e.len ?? 20), this.mat.cart);
+        m.position.set(x, 1.5, e.z);
+        return m;
+      }
       case "magnet":
       case "shield":
       case "double": {

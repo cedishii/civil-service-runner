@@ -39,9 +39,14 @@ export function speedAt(distance: number): number {
 
 /** Difficulty tier 1..3 used to pick track chunks. */
 export function tierAt(distance: number): 1 | 2 | 3 {
-  if (distance < 400) return 1;
-  if (distance < 1500) return 2;
+  if (distance < 300) return 1;
+  if (distance < 1000) return 2;
   return 3;
+}
+
+/** Town runs tighten up as they go: chunks shrink to 85% of their authored length by ~2 km. */
+export function paceAt(distance: number): number {
+  return Math.max(0.85, 1 - Math.max(0, distance - 300) / 1700 * 0.15);
 }
 
 export const GATE_PROMPT_DISTANCE = 70;

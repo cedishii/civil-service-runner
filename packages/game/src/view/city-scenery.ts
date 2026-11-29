@@ -145,6 +145,56 @@ function ramparts(ctx: Ctx, variant: number) {
   if (variant % 3 === 0 && q !== "low") tower(ctx, ts * 60, 20, 6, -30, 9, "c:tower-square-roof");
 }
 
+// ---------- shared street life ----------
+
+const BUNTING = ["#e5484d", "#ffd23f", "#3fa7d6", "#59cd90", "#ffffff", "#f78c40"];
+let buntingMat: THREE.MeshStandardMaterial | null = null;
+/** A string of little triangular flags across the street, swaying in the breeze. */
+function bunting(ctx: Ctx, z: number, y = 6.6, half = 5.6) {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color();
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n;
+    const t1 = (i + 0.7) / n;
+    const x0 = -half + t0 * half * 2;
+    const x1 = -half + t1 * half * 2;
+    const sag = (t: number) => y - Math.sin(t * Math.PI) * 0.9;
+    const xm = (x0 + x1) / 2;
+    const ym = (sag(t0) + sag(t1)) / 2 - 0.55;
+    pos.push(x0, sag(t0), 0, x1, sag(t1), 0, xm, ym, 0);
+    c.set(BUNTING[(i + Math.round(z)) % BUNTING.length]!);
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  buntingMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
+  const m = new THREE.Mesh(geo, buntingMat);
+  const line: THREE.Vector3[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    line.push(new THREE.Vector3(-half + t * half * 2, y - Math.sin(t * Math.PI) * 0.9, 0));
+  }
+  const g = new THREE.Group();
+  g.add(m, new THREE.Line(new THREE.BufferGeometry().setFromPoints(line), new THREE.LineBasicMaterial({ color: 0x3a2a1a })));
+  g.position.z = z;
+  g.userData.anim = "sway";
+  g.userData.phase = z;
+  ctx.live.push(g);
+}
+
+/** A castle on the horizon: a landmark that tells you where you are heading. */
+function landmark(ctx: Ctx, side: number, z: number) {
+  const x = side * 72;
+  tower(ctx, x, z, 5, -30, 9, "c:tower-square-roof");
+  tower(ctx, x + side * 12, z - 10, 3, -30, 7);
+  tower(ctx, x - side * 6, z + 12, 4, -30, 7, "c:tower-square-roof");
+  for (let k = -1; k <= 1; k++) P(ctx, "c:wall", x + side * 3, -30 + 30, z + k * 7, Math.PI / 2, [7, 6, 7]);
+}
+
 // ---------- gateway between areas ----------
 
 function gateway(ctx: Ctx) {
@@ -158,14 +208,20 @@ function gateway(ctx: Ctx) {
 // ---------- entry point ----------
 
 export function buildCityTile(lib: AssetLibrary, section: string, variant: number, kind: TileKind, quality: Q): THREE.Group {
-  if (section === "market" && kind !== "gate") return buildTile(lib, variant, quality);
   const ctx: Ctx = { lib, rng: new Rng(`city-${section}-${variant}-${kind}`), q: quality, parts: [], live: [] };
-  if (section === "docks") docks(ctx, variant);
-  else if (section === "ramparts") ramparts(ctx, variant);
+  if (section === "docks") {
+    docks(ctx, variant);
+    if (variant % 2 === 0) bunting(ctx, 18, 6.2);
+  } else if (section === "ramparts") ramparts(ctx, variant);
   else {
-    // a market gateway stretch: the town, plus the gate
+    // the market town, its street life, and the gate on gateway stretches
     const base = buildTile(lib, variant, quality);
-    gateway(ctx);
+    if (variant % 3 !== 2) {
+      bunting(ctx, 10);
+      if (quality !== "low") bunting(ctx, 30, 7.2);
+    }
+    if (quality !== "low" && variant % 2 === 1) landmark(ctx, variant % 4 === 1 ? 1 : -1, 20);
+    if (kind === "gate") gateway(ctx);
     const group = new THREE.Group();
     for (const p of ctx.parts) group.add(p);
     for (const m of bake([group])) base.add(m);
