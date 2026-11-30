@@ -19,17 +19,21 @@
  */
 import type { MusicPlayer } from "./music";
 
-type Inst = "piano" | "trumpet" | "trombone" | "brass" | "strings" | "pizz" | "mguitar" | "dguitar" | "bass" | "timpani" | "taiko" | "horn";
+type Inst = "piano" | "trumpet" | "trombone" | "brass" | "strings" | "pizz" | "mguitar" | "dguitar" | "bass" | "timpani" | "taiko" | "horn" | "epiano" | "choir" | "voice" | "harp" | "cguitar";
 export type Style = "city" | "temple" | "menu";
 
 const INST_BASE = `${import.meta.env.BASE_URL}audio/inst`;
 /** decoded samples are cut to what the score needs (and made mono) to keep memory low on phones */
-const TRIM: Record<Inst, number> = { piano: 2.4, strings: 2.2, horn: 1.8, brass: 1.4, trumpet: 1.4, trombone: 1.4, pizz: 0.8, mguitar: 0.5, dguitar: 1.2, bass: 1.0, timpani: 1.8, taiko: 1.4 };
-const RANGE: Record<Inst, [number, number]> = { piano: [36, 98], trumpet: [54, 86], trombone: [36, 74], brass: [48, 86], strings: [36, 95], pizz: [36, 86], mguitar: [40, 82], dguitar: [40, 82], bass: [24, 62], timpani: [36, 59], taiko: [36, 59], horn: [36, 74] };
-const RELEASE: Record<Inst, number> = { piano: 0.35, trumpet: 0.08, trombone: 0.1, brass: 0.12, strings: 0.35, pizz: 0.15, mguitar: 0.04, dguitar: 0.12, bass: 0.06, timpani: 0.8, taiko: 0.6, horn: 0.25 };
-const ATTACK: Partial<Record<Inst, number>> = { strings: 0.05, horn: 0.03 };
-const MIX: Record<Inst, number> = { piano: 0.78, trumpet: 0.48, trombone: 0.42, brass: 0.4, strings: 0.36, pizz: 0.36, mguitar: 0.34, dguitar: 0.14, bass: 0.5, timpani: 0.36, taiko: 0.42, horn: 0.4 };
-const SEND: Record<Inst, number> = { piano: 0.18, trumpet: 0.16, trombone: 0.14, brass: 0.18, strings: 0.32, pizz: 0.2, mguitar: 0.05, dguitar: 0.08, bass: 0.02, timpani: 0.3, taiko: 0.25, horn: 0.34 };
+const TRIM: Record<Inst, number> = { piano: 2.4, strings: 2.2, horn: 1.8, brass: 1.4, trumpet: 1.4, trombone: 1.4, pizz: 0.8, mguitar: 0.5, dguitar: 1.2, bass: 1.0, timpani: 1.8, taiko: 1.4, epiano: 2.0, choir: 2.2, voice: 0.9, harp: 1.4, cguitar: 1.0 };
+const RANGE: Record<Inst, [number, number]> = { piano: [36, 98], trumpet: [54, 86], trombone: [36, 74], brass: [48, 86], strings: [36, 95], pizz: [36, 86], mguitar: [40, 82], dguitar: [40, 82], bass: [24, 62], timpani: [36, 59], taiko: [36, 59], horn: [36, 74], epiano: [48, 86], choir: [48, 81], voice: [54, 83], harp: [48, 92], cguitar: [48, 83] };
+const RELEASE: Record<Inst, number> = { piano: 0.35, trumpet: 0.08, trombone: 0.1, brass: 0.12, strings: 0.35, pizz: 0.15, mguitar: 0.04, dguitar: 0.12, bass: 0.06, timpani: 0.8, taiko: 0.6, horn: 0.25, epiano: 0.3, choir: 0.45, voice: 0.08, harp: 0.4, cguitar: 0.15 };
+const ATTACK: Partial<Record<Inst, number>> = { strings: 0.05, horn: 0.03, choir: 0.18 };
+const MIX: Record<Inst, number> = { piano: 0.78, trumpet: 0.48, trombone: 0.42, brass: 0.4, strings: 0.36, pizz: 0.36, mguitar: 0.34, dguitar: 0.14, bass: 0.5, timpani: 0.36, taiko: 0.42, horn: 0.4, epiano: 0.34, choir: 0.42, voice: 0.3, harp: 0.34, cguitar: 0.26 };
+const SEND: Record<Inst, number> = { piano: 0.18, trumpet: 0.16, trombone: 0.14, brass: 0.18, strings: 0.32, pizz: 0.2, mguitar: 0.05, dguitar: 0.08, bass: 0.02, timpani: 0.3, taiko: 0.25, horn: 0.34, epiano: 0.2, choir: 0.45, voice: 0.25, harp: 0.3, cguitar: 0.12 };
+/** low cut per instrument: everything except the bass section keeps out of the sub range */
+const LOWCUT: Partial<Record<Inst, number>> = { piano: 60, trumpet: 180, trombone: 80, brass: 110, strings: 38, pizz: 70, mguitar: 150, dguitar: 90, horn: 70, epiano: 90, choir: 120, voice: 220, harp: 110, cguitar: 140 };
+/** tempo-synced echo (a dotted eighth) for the lead and plucked parts */
+const ECHO: Partial<Record<Inst, number>> = { trumpet: 0.16, cguitar: 0.26, harp: 0.2, voice: 0.22, epiano: 0.08, horn: 0.08 };
 
 // ---------- samples ----------
 
@@ -139,7 +143,7 @@ const CITY_SONG: Song = {
   bpm: 124,
   scale: [4, 6, 7, 9, 11, 1, 2], // E dorian
   verb: 1.3,
-  insts: ["piano", "trumpet", "trombone", "brass", "strings", "pizz", "mguitar", "dguitar", "bass"],
+  insts: ["piano", "trumpet", "trombone", "brass", "strings", "pizz", "mguitar", "dguitar", "bass", "epiano", "voice", "cguitar"],
   phrases: [
     phrase("verse", "Em7 A7 Em7 A7 Cmaj7 D Em7 B7", [
       "E5:2 -:1 E5:1 G5:2 A5:2 B5:3 A5:1 G5:2 E5:2 | C#5:2 E5:2 -:2 A4:2 C#5:3 E5:5",
@@ -167,7 +171,7 @@ const TEMPLE_SONG: Song = {
   bpm: 138,
   scale: [2, 4, 5, 7, 9, 10, 1], // D harmonic minor
   verb: 2.4,
-  insts: ["piano", "strings", "pizz", "horn", "trumpet", "trombone", "brass", "timpani", "taiko"],
+  insts: ["piano", "strings", "pizz", "horn", "trumpet", "trombone", "brass", "timpani", "taiko", "choir", "harp"],
   phrases: [
     phrase("verse", "Dm Bb Gm A Dm F C A7", [
       "D5:4 A4:2 D5:2 F5:4 E5:2 D5:2 | D5:3 C5:1 Bb4:4 F5:8",
@@ -195,7 +199,7 @@ const MENU_SONG: Song = {
   bpm: 96,
   scale: [7, 9, 11, 0, 2, 4, 6],
   verb: 1.8,
-  insts: ["piano", "strings", "pizz"],
+  insts: ["piano", "strings", "pizz", "harp"],
   phrases: [
     phrase("verse", "Gmaj7 Em7 Cmaj7 D Gmaj7 Em7 Am7 D", [
       "D5:4 B4:2 D5:2 G5:4 F#5:2 E5:2 | E5:6 D5:2 B4:8",
@@ -248,6 +252,7 @@ export class Orchestra implements MusicPlayer {
   private ready: Promise<void>;
   private seed = Math.floor(Math.random() * 1e9);
   private lite = false;
+  private echo: DelayNode;
   /** QA only: notes played per instrument at each level */
   stats: Record<number, Partial<Record<Inst, number>>> | null = null;
 
@@ -263,12 +268,13 @@ export class Orchestra implements MusicPlayer {
     this.song = style === "city" ? CITY_SONG : style === "temple" ? TEMPLE_SONG : MENU_SONG;
     // the GM samples are recorded quietly: bring the whole score up to the game's music level
     const master = ctx.createGain();
-    master.gain.value = style === "menu" ? 5.5 : style === "temple" ? 3.0 : 2.8;
+    master.gain.value = style === "menu" ? 5.5 : style === "temple" ? 2.9 : 2.5;
     master.connect(out);
     out = master;
     // a bright, dry-ish room for the city, a big hall for the ruins
     this.verb = ctx.createConvolver();
-    // weaker phones get a lighter arrangement: a shorter room and half-density ostinatos and hats
+    // phones get a lighter arrangement: every layer stays, but a shorter room and the fast sixteenth-note
+    // ostinatos, hats and shakers in eighths
     this.lite = lite;
     this.verb.buffer = this.impulse(lite ? Math.min(1.0, this.song.verb) : this.song.verb);
     const wet = ctx.createGain();
@@ -282,14 +288,40 @@ export class Orchestra implements MusicPlayer {
     shelf.frequency.value = 140;
     shelf.gain.value = -4;
     tone.connect(shelf).connect(out);
+    // a dotted-eighth echo, darkened on every repeat, places the leads in space
+    this.echo = ctx.createDelay(2);
+    const fb = ctx.createGain();
+    fb.gain.value = 0.3;
+    const dark = ctx.createBiquadFilter();
+    dark.type = "lowpass";
+    dark.frequency.value = 2800;
+    this.echo.connect(dark).connect(fb).connect(this.echo);
+    const echoOut = ctx.createGain();
+    echoOut.gain.value = 0.55;
+    dark.connect(echoOut).connect(tone);
     this.bus = {} as Record<Inst, GainNode>;
     for (const inst of Object.keys(MIX) as Inst[]) {
       const g = ctx.createGain();
       g.gain.value = MIX[inst];
-      g.connect(tone);
+      let into: AudioNode = tone;
+      const cut = LOWCUT[inst];
+      if (cut) {
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = cut;
+        hp.connect(tone);
+        into = hp;
+      }
+      g.connect(into);
       const s = ctx.createGain();
       s.gain.value = SEND[inst];
       g.connect(s).connect(this.verb);
+      const e = ECHO[inst];
+      if (e) {
+        const es = ctx.createGain();
+        es.gain.value = e;
+        g.connect(es).connect(this.echo);
+      }
       this.bus[inst] = g;
     }
     this.drums = ctx.createGain();
@@ -371,18 +403,25 @@ export class Orchestra implements MusicPlayer {
     const half = inPhrase % 2; // first or second bar of the two-bar motif
     const melody = motif.filter((e) => e.n !== null && e.at >= half * 16 && e.at < half * 16 + 16).map((e) => ({ at: e.at - half * 16, n: e.n! + this.lift, len: e.len }));
     const s16 = this.beat / 4;
-    const at = (step: number) => t0 + step * s16;
+    // a light swing on the off sixteenths in the city; the ruins stay straight and driving
+    const swing = this.style === "city" ? 0.12 : 0;
+    const at = (step: number) => t0 + (step + (Number.isInteger(step) && step % 2 === 1 ? swing : 0)) * s16;
+    this.echo.delayTime.setValueAtTime(Math.min(1.9, this.beat * 0.75), t0);
     // the phrase breathes: the bridge starts softer, every phrase swells toward its end
     const dyn = (ph.kind === "bridge" ? 0.78 : ph.kind === "hook" ? 1 : 0.9) * (0.86 + inPhrase * 0.02);
     // every second cycle at level 5 the bridge becomes a breakdown: drums out, piano alone, then a rebuild
     const breakdown = L >= 5 && ph.kind === "bridge" && cycle % 2 === 1 && inPhrase < 4;
+    // strip back before the drop: kick, sub and bass sit out the last half bar of a phrase
+    const dropout = L >= 2 && inPhrase === 7;
+    // variety: in the verse the lead rests for a bar and the counter-melody and chops take over
+    const restLead = L >= 3 && ph.kind === "verse" && inPhrase === 5;
 
     if (this.style === "menu") return this.menuBar(melody, root, ch, at, dyn, inPhrase);
 
     const city = this.style === "city";
     // ---- melody: who carries the theme depends on the level ----
     const lead: Inst[] = L <= 1 ? ["piano"] : L === 2 ? (ph.kind === "hook" ? ["trumpet"] : city ? ["piano"] : ["horn"]) : L === 3 ? (city ? ["piano", "trumpet"] : ["strings", "piano"]) : city ? ["brass", "trumpet"] : ["brass", "strings"];
-    for (const e of melody) {
+    for (const e of restLead ? [] : melody) {
       for (const inst of lead) {
         if (inst === "piano" && L >= 3) continue; // at 3+ the piano plays its own repeated-note version below
         const n = this.fit(inst, e.n);
@@ -433,11 +472,15 @@ export class Orchestra implements MusicPlayer {
     }
 
     // ---- bass, guitars, drums ----
-    if (city) this.cityRhythm(L, root, ch, at, s16, dyn, inPhrase, rnd, breakdown);
-    else this.templeRhythm(L, root, at, s16, dyn, inPhrase, breakdown);
+    if (city) this.cityRhythm(L, root, ch, at, s16, dyn, inPhrase, rnd, breakdown, dropout);
+    else this.templeRhythm(L, root, at, s16, dyn, inPhrase, breakdown, dropout);
+
+    // ---- harmony, counter-melody, vocal colour and texture ----
+    this.colourBar(L, melody, root, ch, at, s16, dyn, inPhrase, rnd, breakdown, restLead);
 
     // ---- phrase landmarks: builds into the next phrase and a hit when it lands ----
-    if (L >= 2 && inPhrase === 7) this.build(L, at, s16, root);
+    if (L >= 2 && inPhrase === 7) this.build(L, at, s16, root, t0);
+    if (L >= 2 && inPhrase === 0 && bar > 0) this.impact(at(0), L);
     if (L >= 3 && inPhrase === 0 && bar > 0) this.hit(at(0), root, city);
   }
 
@@ -502,7 +545,7 @@ export class Orchestra implements MusicPlayer {
     }
   }
 
-  private cityRhythm(L: number, root: number, ch: Chord, at: (s: number) => number, s16: number, dyn: number, inPhrase: number, rnd: () => number, breakdown: boolean) {
+  private cityRhythm(L: number, root: number, ch: Chord, at: (s: number) => number, s16: number, dyn: number, inPhrase: number, rnd: () => number, breakdown: boolean, dropout: boolean) {
     // funk bass: syncopated, octave pops and chromatic approach notes into the next chord
     const r = root < 36 ? root + 12 : root;
     if (L >= 1 && !breakdown) {
@@ -513,6 +556,7 @@ export class Orchestra implements MusicPlayer {
       ];
       const pat = lines[L <= 1 ? 0 : (inPhrase + (L >= 3 ? 1 : 0)) % lines.length]!;
       for (const [st, iv, len] of pat) {
+        if (dropout && st >= 8) continue;
         const n = iv === 3 && !ch.minor ? r + 4 : iv === 11 ? r + 11 : r + iv;
         this.note("bass", this.fit("bass", n), at(st), len * s16 * 0.85, (st % 4 === 0 ? 0.9 : 0.7) * dyn);
       }
@@ -526,18 +570,36 @@ export class Orchestra implements MusicPlayer {
     // drums
     if (breakdown || L === 0) return;
     const D = this.drums;
-    const kicks = L <= 1 ? [0, 8, 10] : L === 2 ? [0, 3, 8, 10] : [0, 3, 6, 8, 10, 14];
-    for (const st of kicks) this.kick(D, at(st), st === 0 ? 0.9 : 0.75);
+    const kicks = (L <= 1 ? [0, 8, 10] : L === 2 ? [0, 3, 8, 10] : [0, 3, 6, 8, 10, 14]).filter((st) => !dropout || st < 8);
+    // the sub is locked to the kick: same hits, a sine on the chord root under the kick's click
+    for (const st of kicks) {
+      this.kick(D, at(st), st === 0 ? 0.9 : 0.75);
+      if (L >= 2) this.sub(at(st), r - 12, s16 * (st === 0 || st === 8 ? 3 : 2), 0.5 * dyn);
+    }
+    // backbeat: the snare, swapped for a clap in the second half of a phrase, doubled from level 3
     for (const st of [4, 12]) {
-      this.snare(D, at(st), 0.5);
+      if (L === 2 && inPhrase >= 4) this.clap(D, at(st), 0.45);
+      else this.snare(D, at(st), 0.5);
       if (L >= 3) this.clap(D, at(st), 0.35);
     }
-    if (L >= 2) for (const st of [7, 15]) if (rnd() < 0.5) this.snare(D, at(st), 0.12); // ghost notes
-    for (let st = 0; st < 16; st += L >= 2 && !this.lite ? 1 : 2) this.hat(D, at(st), st % 4 === 2 ? 0.16 : st % 2 ? 0.06 : 0.1, L >= 3 && st % 8 === 6);
-    if (L >= 4 && inPhrase % 4 === 3) for (let st = 12; st < 16; st++) this.tom(D, at(st), 220 - (st - 12) * 30, 0.5); // fill
+    if (L >= 2) for (const st of [7, 10, 15]) if (rnd() < (st === 10 ? 0.3 : 0.55)) this.snare(D, at(st), 0.08 + rnd() * 0.06); // ghost notes
+    if (L >= 2 && inPhrase % 2 === 1) this.rim(D, at(rnd() < 0.5 ? 11 : 13), 0.28); // a rimshot to push the bar along
+    // hats: eighths, then sixteenths with accents and an open hat on the "and" of four; a roll every fourth bar
+    const roll = L >= 2 && inPhrase % 4 === 3;
+    for (let st = 0; st < 16; st += L >= 2 && !this.lite ? 1 : 2) {
+      if (roll && st >= 12) continue;
+      this.hat(D, at(st), st % 4 === 2 ? 0.16 : st % 2 ? 0.06 : 0.1, (L >= 2 && st === 14) || (L >= 3 && st === 6));
+    }
+    if (roll) for (let k = 0; k < 8; k++) this.hat(D, at(12 + k * 0.5), 0.05 + k * 0.015);
+    if (L >= 2) for (let st = 0; st < 16; st += this.lite ? 2 : 1) this.shaker(D, at(st), st % 4 === 2 ? 0.07 : 0.035);
+    if (inPhrase % 4 === 3 && L >= 2 && !dropout) {
+      // a little fill into the next four bars: snare at level 2, toms from level 4
+      if (L >= 4) for (let st = 12; st < 16; st++) this.tom(D, at(st), 220 - (st - 12) * 30, 0.5);
+      else for (const st of [13, 14, 15]) this.snare(D, at(st), 0.18 + (st - 13) * 0.08);
+    }
   }
 
-  private templeRhythm(L: number, root: number, at: (s: number) => number, s16: number, dyn: number, inPhrase: number, breakdown: boolean) {
+  private templeRhythm(L: number, root: number, at: (s: number) => number, s16: number, dyn: number, inPhrase: number, breakdown: boolean, dropout: boolean) {
     const low = root < 36 ? root + 12 : root;
     if (L >= 1 && !breakdown) {
       // low strings and timpani on the root, driving eighths from level 2
@@ -547,21 +609,35 @@ export class Orchestra implements MusicPlayer {
     }
     if (breakdown || L === 0) return;
     const T = (st: number, v: number, n = 38) => this.note("taiko", n, at(st), s16 * 4, v * dyn);
-    const pattern = L <= 1 ? [0, 8] : L === 2 ? [0, 3, 6, 8, 11, 14] : [0, 2, 3, 6, 8, 10, 11, 12, 14];
-    for (const st of pattern) T(st, st % 8 === 0 ? 0.95 : 0.65, st % 8 === 0 ? 36 : 42);
-    if (L >= 2) for (const st of [4, 12]) this.snare(this.drums, at(st), 0.28);
-    if (L >= 3) for (let st = 0; st < 16; st += this.lite ? 2 : 1) this.hat(this.drums, at(st), st % 4 === 0 ? 0.08 : 0.04); // frame-drum shimmer
-    if (L >= 4 && inPhrase % 4 === 3) for (let st = 8; st < 16; st++) T(st, 0.5 + (st - 8) * 0.06, 45);
+    const pattern = (L <= 1 ? [0, 8] : L === 2 ? [0, 3, 6, 8, 11, 14] : [0, 2, 3, 6, 8, 10, 11, 12, 14]).filter((st) => !dropout || st < 8);
+    for (const st of pattern) {
+      T(st, (st % 8 === 0 ? 0.95 : 0.65) * (0.9 + Math.random() * 0.2), st % 8 === 0 ? 36 : 42);
+      if (L >= 3 && st % 8 === 0) this.sub(at(st), low - 12, s16 * 4, 0.45 * dyn); // a deep boom under the downbeats
+    }
+    if (L >= 2) for (const st of [4, 12]) this.snare(this.drums, at(st), inPhrase % 4 === 3 && st === 12 ? 0.4 : 0.28);
+    if (L >= 2) for (const st of [7, 15]) if (Math.random() < 0.5) this.rim(this.drums, at(st), 0.15); // wooden clicks
+    // a shaker in eighths (sixteenths from level 3) and a frame-drum shimmer
+    if (L >= 2) for (let st = 0; st < 16; st += L >= 3 && !this.lite ? 1 : 2) this.shaker(this.drums, at(st), st % 4 === 0 ? 0.06 : 0.03);
+    if (L >= 3) for (let st = 0; st < 16; st += this.lite ? 4 : 2) this.hat(this.drums, at(st), st % 4 === 0 ? 0.07 : 0.035, st === 14);
+    if (inPhrase % 4 === 3 && L >= 2 && !dropout) for (let st = L >= 4 ? 8 : 12; st < 16; st++) T(st, 0.45 + (st - 8) * 0.06, 45); // fill
   }
 
   /** the bar before a new phrase: a snare roll, a timpani roll and a rising run */
-  private build(L: number, at: (s: number) => number, s16: number, root: number) {
+  private build(L: number, at: (s: number) => number, s16: number, root: number, t0: number) {
+    // a noise riser sweeping up through the bar and a reverse cymbal into the downbeat
+    this.riser(t0, this.beat * 4, L >= 4 ? 0.12 : 0.08);
+    this.reverseCymbal(at(8), this.beat * 2, L >= 3 ? 0.22 : 0.15);
     for (let st = 8; st < 16; st++) {
       this.snare(this.drums, at(st), 0.08 + (st - 8) * 0.035);
       if (L >= 4) this.snare(this.drums, at(st + 0.5), 0.06 + (st - 8) * 0.03);
     }
     if (this.style === "temple") for (let st = 8; st < 16; st++) this.note("timpani", this.fit("timpani", root + 12), at(st), s16, 0.3 + (st - 8) * 0.06);
     if (L >= 3) for (let k = 0; k < 8; k++) this.note("strings", this.fit("strings", root + 24 + k * 2), at(8 + k), s16, 0.3 + k * 0.04);
+  }
+  /** the downbeat after a build: a deep impact */
+  private impact(t: number, L: number) {
+    this.tone(this.drums, t, 70, 30, 0.35, 0.9, L >= 4 ? 0.5 : 0.35);
+    this.burst(this.drums, t, 0.25, 900, 0.6, "lowpass", 0.25);
   }
   /** landing on a new phrase: a crash, a low hit and a brass chord */
   private hit(t: number, root: number, city: boolean) {
@@ -571,6 +647,49 @@ export class Orchestra implements MusicPlayer {
     for (const iv of [0, 7, 12, 16]) this.note("brass", this.fit("brass", root + 24 + iv), t, this.beat * 1.5, 0.55);
   }
 
+  /**
+   * Harmony, counter-melody, vocal colour and texture:
+   * - city: electric-piano chords (held, then comping), a clean-guitar pluck pattern that answers the
+   *   groove, "ooh" vocal chops from level 3, vinyl crackle;
+   * - ruins: a choir pad from level 2 and choir swells on the theme's long notes at level 4, a harp
+   *   rolling through the chord, jungle wind.
+   */
+  private colourBar(L: number, melody: { at: number; n: number; len: number }[], root: number, ch: Chord, at: (s: number) => number, s16: number, dyn: number, inPhrase: number, rnd: () => number, breakdown: boolean, restLead: boolean) {
+    const city = this.style === "city";
+    const tones = ch.tones;
+    if (city) {
+      // electric piano: warm held chords at levels 0-1, syncopated comping from level 2
+      if (L >= 1 && !breakdown) {
+        const voicing = [tones[1]! + 12, tones[2]! + 12, (tones[3] ?? 12) + 12, 24].map((iv) => this.fit("epiano", root + 24 + iv));
+        if (L === 1) voicing.forEach((n) => this.note("epiano", n, at(0), this.beat * 3.8, 0.42 * dyn));
+        else for (const [st, len] of [[0, 3], [6, 2], [10, 3]] as const) voicing.forEach((n) => this.note("epiano", n, at(st), s16 * len, (st === 0 ? 0.48 : 0.4) * dyn));
+      }
+      // the pluck: a high, sparse figure on the off-beats that answers the bass and drums
+      if (L >= 2 && !breakdown) {
+        const fig = [2, 5, 7, 10, 13, 15];
+        fig.forEach((st, k) => this.note("cguitar", this.fit("cguitar", root + 36 + tones[(k + inPhrase) % tones.length]!), at(st), s16 * 1.5, (k % 3 === 0 ? 0.5 : 0.38) * dyn));
+      }
+      // vocal chops: short pitched "ooh"s on the chord, every other bar at 3, every bar from 4 and when the lead rests
+      if (L >= 3 && (inPhrase % 2 === 0 || L >= 4 || restLead) && !breakdown) {
+        const steps = restLead ? [0, 3, 6, 8, 11, 14] : [3, 6, 11];
+        steps.forEach((st, k) => this.note("voice", this.fit("voice", root + 36 + tones[Math.floor(rnd() * tones.length)]! + (k === steps.length - 1 && rnd() < 0.4 ? 12 : 0)), at(st), s16 * (rnd() < 0.3 ? 2 : 1), 0.55 * dyn));
+      }
+      if (L >= 1) this.crackle(at(0), this.beat * 4);
+    } else {
+      // choir pad from level 2, swelling with the phrase
+      if (L >= 2 && !breakdown) for (const iv of [0, tones[1]!, tones[2]!]) this.note("choir", this.fit("choir", root + 36 + iv), at(0), this.beat * 4.05, (0.32 + inPhrase * 0.02) * dyn);
+      // at level 4 the choir sings the theme's long notes an octave down
+      if (L >= 4) for (const e of melody) if (e.len >= 4) this.note("choir", this.fit("choir", e.n - 12), at(e.at), e.len * s16, 0.5 * dyn);
+      // the harp rolls up and down the chord in eighths (sixteenths in the build bar)
+      if (L >= 1 && !breakdown) {
+        const arp = [0, 7, 12, tones[1]! + 12, 19, 24, 19, tones[1]! + 12];
+        const step = L >= 3 && inPhrase === 7 ? 1 : 2;
+        for (let st = 0, k = 0; st < 16; st += step, k++) this.note("harp", this.fit("harp", root + 24 + arp[k % arp.length]!), at(st), s16 * 2, (st % 4 === 0 ? 0.45 : 0.33) * dyn);
+      }
+      if (L >= 1) this.wind(at(0), this.beat * 4, 0.03 + L * 0.006);
+    }
+  }
+
   private menuBar(melody: { at: number; n: number; len: number }[], root: number, ch: Chord, at: (s: number) => number, dyn: number, inPhrase: number) {
     const s16 = this.beat / 4;
     for (const e of melody) this.note("piano", e.n, at(e.at), e.len * s16, 0.55 * dyn);
@@ -578,6 +697,7 @@ export class Orchestra implements MusicPlayer {
     pat.forEach((iv, k) => this.note("piano", this.fit("piano", root + 12 + iv), at(k * 2), s16 * 2, (k === 0 ? 0.42 : 0.3) * dyn));
     for (const iv of ch.tones.slice(0, 3)) this.note("strings", this.fit("strings", root + 24 + iv), at(0), this.beat * 4.05, 0.3);
     if (inPhrase % 2 === 1) for (const st of [0, 6, 8, 14]) this.note("pizz", this.fit("pizz", root + 24 + ch.tones[st % 3]!), at(st), s16, 0.3);
+    else for (const [k, st] of [10, 12, 14].entries()) this.note("harp", this.fit("harp", root + 36 + ch.tones[k % ch.tones.length]!), at(st), s16 * 2, 0.3); // a gentle harp answer
   }
 
   // ---------- sound makers ----------
@@ -597,6 +717,9 @@ export class Orchestra implements MusicPlayer {
       // a quick run up into the note
       for (let k = 3; k >= 1; k--) this.note(inst, n - k * 2, t - k * 0.03, 0.03, vel * 0.5);
     }
+    // played by people: a few milliseconds early or late, never exactly the same strength
+    t = Math.max(this.ctx.currentTime, t + (Math.random() - 0.5) * 0.008);
+    vel *= 0.94 + Math.random() * 0.12;
     const src = this.ctx.createBufferSource();
     src.buffer = s.buf;
     src.playbackRate.setValueAtTime(s.rate, t);
@@ -655,6 +778,7 @@ export class Orchestra implements MusicPlayer {
     this.burst(d, t, 0.014, 3200, 1, "bandpass", v * 0.26);
   }
   private snare(d: AudioNode, t: number, v: number) {
+    v *= 0.9 + Math.random() * 0.2;
     this.burst(d, t, 0.16, 2400, 0.7, "bandpass", v * 0.8);
     this.tone(d, t, 210, 160, 0.06, 0.09, v * 0.4, "triangle");
   }
@@ -662,7 +786,86 @@ export class Orchestra implements MusicPlayer {
     for (const k of [0, 0.011, 0.022]) this.burst(d, t + k, 0.1, 1500, 1.5, "bandpass", v * 0.55);
   }
   private hat(d: AudioNode, t: number, v: number, open = false) {
-    this.burst(d, t, open ? 0.22 : 0.04, 9000, 0.8, "highpass", v);
+    this.burst(d, t + (Math.random() - 0.5) * 0.005, open ? 0.22 : 0.04, 9000, 0.8, "highpass", v * (0.85 + Math.random() * 0.3));
+  }
+  private rim(d: AudioNode, t: number, v: number) {
+    this.burst(d, t, 0.03, 1800, 4, "bandpass", v);
+    this.tone(d, t, 900, 700, 0.02, 0.04, v * 0.3, "triangle");
+  }
+  private shaker(d: AudioNode, t: number, v: number) {
+    this.burst(d, t + (Math.random() - 0.5) * 0.006, 0.05, 7000, 1.4, "bandpass", v * (0.8 + Math.random() * 0.4));
+  }
+  /** a sub bass note (sine) on a MIDI pitch */
+  private sub(t: number, n: number, len: number, v: number) {
+    while (n < 26) n += 12;
+    while (n > 40) n -= 12;
+    const f = 440 * Math.pow(2, (n - 69) / 12);
+    const o = this.ctx.createOscillator();
+    o.frequency.value = f;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v * 0.07, t + 0.01); // felt more than heard: weight under the kick, never a boom
+    g.gain.setTargetAtTime(0, t + len * 0.7, len * 0.15);
+    o.connect(g).connect(this.drums);
+    o.start(t);
+    o.stop(t + len + 0.1);
+  }
+  /** filtered noise sweeping up through a bar */
+  private riser(t: number, len: number, v: number) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 2;
+    f.frequency.setValueAtTime(300, t);
+    f.frequency.exponentialRampToValueAtTime(7000, t + len);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + len * 0.95);
+    g.gain.linearRampToValueAtTime(0, t + len);
+    src.connect(f).connect(g).connect(this.drums);
+    src.start(t);
+    src.stop(t + len + 0.02);
+  }
+  /** a cymbal played backwards: swells up and cuts off on the downbeat */
+  private reverseCymbal(t: number, len: number, v: number) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "highpass";
+    f.frequency.value = 5000;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + len);
+    g.gain.linearRampToValueAtTime(0, t + len + 0.01);
+    src.connect(f).connect(g).connect(this.drums);
+    src.start(t);
+    src.stop(t + len + 0.03);
+  }
+  /** vinyl crackle: a scatter of tiny clicks */
+  private crackle(t: number, len: number) {
+    for (let k = 0; k < (this.lite ? 4 : 10); k++) this.burst(this.drums, t + Math.random() * len, 0.004, 3000 + Math.random() * 4000, 1, "highpass", 0.02 + Math.random() * 0.03);
+  }
+  /** jungle wind: soft noise drifting in pitch */
+  private wind(t: number, len: number, v: number) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 1.2;
+    const a = 350 + Math.random() * 300;
+    f.frequency.setValueAtTime(a, t);
+    f.frequency.linearRampToValueAtTime(a * (0.7 + Math.random() * 0.8), t + len);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + len * 0.4);
+    g.gain.linearRampToValueAtTime(0, t + len * 1.05);
+    src.connect(f).connect(g).connect(this.drums);
+    src.start(t);
+    src.stop(t + len * 1.1);
   }
   private tom(d: AudioNode, t: number, f: number, v: number) {
     this.tone(d, t, f, f * 0.6, 0.12, 0.25, v);

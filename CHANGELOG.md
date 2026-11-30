@@ -2,6 +2,20 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-02
+
+### Added
+- **Music layers:**
+  - Groove: shakers, rimshots, ghost notes, open hats, a light swing in the city, and humanised timing and velocity.
+  - A sub bass locked to the kick.
+  - Transitions: risers, reverse cymbals and impacts into each phrase, with fills every 4 bars and the beat stripping back for the half bar before a phrase lands.
+  - Harmony and melody: electric-piano chords and a clean-guitar pluck in the city; a choir pad and harp in the ruins.
+  - Vocal colour: "ooh" chops in the city, choir swells in the ruins.
+  - Texture: vinyl crackle in the city, jungle wind in the ruins.
+  - Variation every 4-8 bars.
+  - Space: low cuts on everything except the bass, and a tempo-synced echo on the leads.
+- **Phone-friendly arrangement:** the app keeps every layer but plays the fast parts in eighths.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added

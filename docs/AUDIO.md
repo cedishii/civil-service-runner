@@ -4,13 +4,13 @@ How the soundtrack and sound effects work, what plays when, and the audio checkl
 
 ## The soundtrack
 
-The music is composed for this game and arranged live while you play (`apps/client/src/lib/orchestra.ts`). It is played on recorded instrument samples from the FluidR3_GM soundfont by Frank Wen (CC BY 3.0, via midi-js-soundfonts), stored in `apps/client/public/audio/inst/` (every third semitone per instrument, 3.6 MB; neighbouring notes are pitch-shifted). Credits: `apps/client/public/audio/inst/CREDITS.txt` and Profile → About.
+The music is composed for this game and arranged live while you play (`apps/client/src/lib/orchestra.ts`). It is played on recorded instrument samples from the FluidR3_GM soundfont by Frank Wen (CC BY 3.0, via midi-js-soundfonts), stored in `apps/client/public/audio/inst/` (17 instruments, every third semitone, 5.3 MB; neighbouring notes are pitch-shifted). Credits: `apps/client/public/audio/inst/CREDITS.txt` and Profile → About.
 
 | Screen | Song | Instruments |
 |---|---|---|
 | Menus | A calm piano theme in G major, 96 BPM | piano, strings, pizzicato |
-| Neon City Run | Urban funk in E dorian, 124 BPM | piano, trumpet, trombones, brass section, funk (muted) guitar, overdriven guitar, finger bass, strings, drum kit |
-| The Lost Relic | A cinematic chase in D harmonic minor, 138 BPM | piano, strings, pizzicato, French horns, trumpet, trombones, brass section, timpani, taiko, snare |
+| Neon City Run | Urban funk in E dorian, 124 BPM | piano, electric piano, trumpet, trombones, brass section, muted, clean and overdriven guitar, finger bass and sub, strings, "ooh" voices, drum kit with shaker and rimshots |
+| The Lost Relic | A cinematic chase in D harmonic minor, 138 BPM | piano, strings, pizzicato, harp, choir, French horns, trumpet, trombones, brass section, timpani, taiko, snare, shaker |
 
 Each run song has a four-phrase form of 8 bars each (verse, hook, bridge, hook) with written melodies. The arrangement escalates with the distance run, changing only on phrase boundaries so it builds like an arrangement rather than a volume knob:
 
@@ -22,6 +22,23 @@ Each run song has a four-phrase form of 8 bars each (verse, hook, bridge, hook) 
 | 3 | 600–1100 m | the piano plays the theme as fast repeated notes in octaves with runs and cascades at phrase ends, a sixteenth-note string ostinato, overdriven guitar, offbeat brass stabs, rips and falls; the key rises a semitone |
 | 4 | 1.1–2 km | the brass section takes the theme (horns doubling below), piano octaves and 32nd-note cascades, drum fills, the tempo pushes about 8% |
 | 5 | beyond 2 km | everything, another key lift and tempo push, and every second cycle the bridge becomes a breakdown (piano alone) that rebuilds into the hook |
+
+### Layers on top of the core arrangement
+
+| Layer | Neon City Run | The Lost Relic |
+|---|---|---|
+| Groove and ghost notes | shaker, rimshots, ghost snares, open hat on the "and" of four, a light swing, every hit slightly varied in timing and strength | shaker, wooden rim clicks, frame-drum shimmer, taiko hits varied in strength |
+| Sub bass | a sine sub locked to the kick on the chord root (felt more than heard) | a deep boom under the downbeats from level 3 |
+| Transitions | a noise riser through the bar before each phrase, a reverse cymbal into the downbeat, an impact when it lands, a fill every 4 bars | the same, with taiko fills |
+| Strip back before the drop | kick, sub and bass sit out the last half bar of every phrase from level 2 | taiko sits out the last half bar |
+| Chords and pads | electric piano: held chords, then syncopated comping | a choir pad from level 2, the choir singing the theme's long notes at level 4 |
+| Counter-melody | a high clean-guitar pluck on the off-beats that answers the groove | a harp rolling through the chord |
+| Vocal colour | pitched "ooh" chops from level 3 | choir swells |
+| Texture | vinyl crackle | jungle wind |
+| Variation | snare swaps to a clap in the second half of a phrase, hat rolls every 4th bar, the lead rests for a bar in the verse while the chops take over | fills and accents change every 4 bars |
+| Space | every part except the bass section has a low cut; the trumpet, plucks, harp and chops get a tempo-synced dotted-eighth echo | same |
+
+Phones (the Android app, or devices with 6 cores or fewer) get a lighter arrangement: every layer stays, but the fast sixteenth-note parts (ostinatos, hats, shakers) play in eighths and the room is shorter. Measured on one desktop core at the busiest level: full 1.9-2.6x faster than real time, light 2.8-4x.
 
 Brass answers are picked from a set of written riffs and varied (which riff, blue notes in the city, rips into the first note, falls on the last), so the call-and-response never repeats exactly. Every phrase swells toward its end; the bar before a new phrase has a snare roll (plus a timpani roll in the ruins) and a rising string run, and from level 3 a new phrase lands on a crash, a low hit and a brass chord. While a question is on screen the level is capped at 2 so you can read.
 

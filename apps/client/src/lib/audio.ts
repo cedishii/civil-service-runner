@@ -148,7 +148,8 @@ class AudioEngine {
     const fadeIn = () => out.gain.setTargetAtTime(1, ctx.currentTime, 0.45);
     // the soundtrack is composed and arranged live on recorded instrument samples (orchestra.ts)
     this.bank ??= new SampleBank(ctx);
-    const lite = (navigator.hardwareConcurrency ?? 8) <= 4;
+    // phones (the app, or any device with few cores) get the lighter arrangement
+    const lite = document.documentElement.classList.contains("native") || (navigator.hardwareConcurrency ?? 8) <= 6;
     const player = new Orchestra(ctx, out, track, this.bank, undefined, lite);
     this.player = player;
     void player.whenReady().then(() => {
