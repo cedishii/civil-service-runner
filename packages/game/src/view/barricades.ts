@@ -535,3 +535,80 @@ export function buildDebris(section: string, variant: number): THREE.Group {
     }
   });
 }
+
+/**
+ * A ramp car: a flatbed whose steel deck rises from the track to roof height (it tops out 82% along,
+ * matching the simulation's ramp), with chevron edges, guard rails, bogies and wheels.
+ */
+export function buildRamp(section: string, len: number): THREE.Group {
+  return cached(`ramp:${CITY.has(section) ? "city" : section}:${Math.round(len)}`, (p) => {
+    const top = 3.2;
+    const s = new THREE.Shape();
+    s.moveTo(-len / 2, 0.35);
+    s.lineTo(len / 2, 0.35);
+    s.lineTo(len / 2, top);
+    s.lineTo(-len / 2 + len * 0.82, top);
+    s.lineTo(-len / 2, 0.35);
+    const g = new THREE.ExtrudeGeometry(s, { depth: W - 0.1, bevelEnabled: false });
+    g.rotateY(-Math.PI / 2);
+    g.translate((W - 0.1) / 2, 0, 0);
+    p.push(new THREE.Mesh(g, solid("#7b8594", 0.6, 0.45)));
+    // deck surface stripes and chevrons up the slope
+    const slope = Math.atan2(top - 0.35, len * 0.82);
+    const deckLen = Math.hypot(len * 0.82, top - 0.35);
+    const deck = box(p, stripes("#ffd21f", "#1a1a1a", true), W - 0.2, 0.03, deckLen, 0, (top + 0.35) / 2 + 0.02, -len / 2 + (len * 0.82) / 2, -slope);
+    void deck;
+    for (const x of [-(W - 0.1) / 2, (W - 0.1) / 2]) {
+      const rail = box(p, solid("#ffd21f", 0.3, 0.5), 0.08, 0.08, deckLen, x, (top + 0.35) / 2 + 0.45, -len / 2 + (len * 0.82) / 2, -slope);
+      void rail;
+    }
+    // chassis, bogies and wheels
+    box(p, solid("#2b2b30", 0.5, 0.5), W - 0.3, 0.3, len, 0, 0.3, 0);
+    for (const z of [-len / 2 + 2, len / 2 - 2]) for (const x of [-0.8, 0.8]) cyl(p, solid("#1a1a1e", 0.7, 0.4), 0.32, 0.18, x, 0.32, z, "x", 14);
+  });
+}
+
+/**
+ * Equipment on train roofs (positioned at roof height by the view):
+ * - low: a ventilation unit with spinning fan housings and a grille (jump it),
+ * - high: a signal gantry hung from above across the lane, its lamps lit (slide under it),
+ * - wall: an electrical housing with a warning sign (step across to the next roof).
+ */
+export function buildRoofEquipment(kind: "low" | "high" | "wall", id: number): THREE.Group {
+  const v = id % 2;
+  return cached(`roof:${kind}:${v}`, (p) => {
+    if (kind === "low") {
+      box(p, solid("#8a929c", 0.5, 0.5), 1.9, 0.75, 1.1, 0, 0.375, 0);
+      for (let x = -0.8; x <= 0.8; x += 0.16) box(p, solid("#3a3f46", 0.4), 0.05, 0.5, 0.02, x, 0.38, -0.56);
+      for (const x of v ? [-0.5, 0.5] : [-0.6, 0, 0.6]) {
+        cyl(p, solid("#5a626c", 0.5, 0.5), 0.26, 0.35, x, 0.92, 0, "y", 16);
+        cyl(p, solid("#1a1a1e"), 0.22, 0.02, x, 1.1, 0, "y", 16);
+      }
+      box(p, glow("#ff6a1a", 1.6), 0.12, 0.08, 0.12, 0.85, 0.82, -0.5);
+    } else if (kind === "high") {
+      // hung from a truss above: nothing stands between the lanes
+      box(p, solid("#2b2f38", 0.6, 0.4), W + 0.1, 0.3, 0.4, 0, 4.4, 0);
+      for (const x of [-0.7, 0.7]) box(p, solid("#2b2f38", 0.6, 0.4), 0.12, 1.6, 0.12, x, 3.55, 0);
+      box(p, stripes("#ffd21f", "#1a1a1a", true), W, 1.35, 0.32, 0, 2.0, 0);
+      for (const x of [-0.55, 0, 0.55]) {
+        box(p, solid("#111"), 0.34, 0.34, 0.1, x, 1.85, -0.2);
+        box(p, glow(x === 0 ? "#3bff7a" : "#ff3b30", 2.8), 0.2, 0.2, 0.04, x, 1.85, -0.26);
+      }
+    } else {
+      box(p, solid(v ? "#5b6b5e" : "#5e6470", 0.3, 0.6), W - 0.2, 2.6, 1.6, 0, 1.3, 0);
+      box(p, solid("#2b2f38", 0.5, 0.5), W - 0.1, 0.12, 1.7, 0, 2.66, 0);
+      for (let y = 0.5; y < 2.3; y += 0.3) box(p, solid("#3a3f46"), 1.2, 0.05, 0.02, -0.2, y, -0.81);
+      // a yellow warning triangle
+      const tri = new THREE.Shape();
+      tri.moveTo(-0.35, -0.3);
+      tri.lineTo(0.35, -0.3);
+      tri.lineTo(0, 0.32);
+      const tg = new THREE.ShapeGeometry(tri);
+      const tm = new THREE.Mesh(tg, glow("#ffd21f", 0.4));
+      tm.position.set(0.55, 1.6, -0.82);
+      tm.rotation.y = Math.PI;
+      p.push(tm);
+      cyl(p, solid("#1a1a1e"), 0.06, 1.6, -0.9, 2.2, 0, "z", 6);
+    }
+  });
+}

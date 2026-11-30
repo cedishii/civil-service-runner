@@ -9,7 +9,9 @@ import { buildCloud, buildIsland } from "./scenery";
 import { buildCorner, buildTempleTile } from "./temple-scenery";
 import { buildCityTile } from "./city-scenery";
 import { buildObstacle } from "./obstacles";
-import { buildDebris } from "./barricades";
+import { buildDebris, buildRamp, buildRoofEquipment } from "./barricades";
+import { buildUndergroundTile, type UndergroundKind } from "./underground";
+import { mixPalette } from "./sections";
 import { buildTrain } from "./trains";
 import { Birds, animateLive, animateShared } from "./living";
 import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type Palette, type TileKind } from "./sections";
@@ -20,7 +22,9 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 const SLOTS = 5;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
-const CHAR_SCALE = 2.6; // a touch smaller than before so obstacles read taller
+const CHAR_SCALE = 2.6;
+/** inside the metro: dark, warm pools of light, short haze */
+const UNDERGROUND: Palette = { top: "#141019", horizon: "#2a2030", bottom: "#0e0b12", sun: "#ffd9a0", sunDir: new THREE.Vector3(0.2, 0.9, 0.3).normalize(), hemiSky: 0xffe0b8, hemiGround: 0x2a2030, sunIntensity: 0.25, hemiIntensity: 1.25, fogNear: 22, fogFar: 120, exposure: 1.2 }; // a touch smaller than before so obstacles read taller
 // chase camera framing (after the reference: high, steep, the track fills the screen)
 // A low chase camera close behind the runner, looking down the lane: obstacles and trains loom
 // over you, the lane fills the screen and the world visibly bends away at the horizon.
@@ -85,6 +89,7 @@ export class WorldView {
   private lines: SpeedLines;
   private time = 0;
   private camX = 0;
+  private camBase = 0;
   private shake = 0;
   private wasJumping = false;
   private squash = 0;
@@ -426,7 +431,7 @@ export class WorldView {
     }
     const tCurve = performance.now();
     this.perf.maxBuildMs = Math.max(this.perf.maxBuildMs, tCurve - tBuild);
-    this.applyPalette(this.override ?? paletteAt(this.mode, pz));
+    this.applyPalette(this.override ?? this.stagePalette(pz));
     // rolling world: the road crests and bends away; slow drifts give rises, dips and curves
     // a rare safety pass for anything added elsewhere (cheap: patched objects are remembered)
     if ((this.frameNo++ & 127) === 0) curveObject(this.scene);
@@ -476,7 +481,9 @@ export class WorldView {
     this.camDip = Math.max(0, this.camDip - dt * 4);
     const dip = Math.sin(this.camDip * Math.PI) * 0.35;
     // a high chase camera looking down the track (~25°): the road fills the screen and reads in depth
-    const camY = CAM_H + sim.y * 0.45 - dip; // follow jumps partly so their height still reads on screen
+    // up on the roofs the camera rises with the surface; jumps are followed only partly so they read
+    this.camBase = THREE.MathUtils.damp(this.camBase, sim.base, 4, dt);
+    const camY = CAM_H + this.camBase + (sim.y - sim.base) * 0.45 - dip;
     this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - CAM_BACK);
     // approaching a corner, the camera leans toward the side passage so the turn reads early
     let hint = 0;
@@ -488,7 +495,7 @@ export class WorldView {
       }
     }
     this.camHint = THREE.MathUtils.damp(this.camHint, hint, 4, dt);
-    this.camera.lookAt(this.camX * 0.8 + this.camHint, CAM_LOOK_Y + sim.y * 0.35 - dip * 0.5, pz + CAM_AHEAD);
+    this.camera.lookAt(this.camX * 0.8 + this.camHint, CAM_LOOK_Y + this.camBase * 0.9 + (sim.y - sim.base) * 0.35 - dip * 0.5, pz + CAM_AHEAD);
     if (this.introT < 1) {
       // start in front of the runner looking at them, then swing round behind on an arc
       const k = THREE.MathUtils.smootherstep(this.introT, 0, 1);
@@ -791,10 +798,22 @@ export class WorldView {
     this.perf.entitiesBuilt++;
     if (e.kind === "junction") return new THREE.Group(); // drawn by the corner piece and the bent path
     if (e.kind === "train") {
-      const g = buildTrain(lib, sectionAtZ(this.mode, e.z).id, e.len ?? 20, e.id, !!e.vz);
+      // underground, trains are metro cars
+      const look = this.mode === "city" && this.sim.stageAt(e.z) === "tunnel" ? "metro" : sectionAtZ(this.mode, e.z).id;
+      const g = buildTrain(lib, look, e.len ?? 20, e.id, !!e.vz);
       g.position.set(laneX(e.lane), 0, e.z);
       g.traverse((o) => o.userData.anim && this.liveEntities.add(o));
       g.userData.dispose = () => g.traverse((o) => this.liveEntities.delete(o));
+      return g;
+    }
+    if (e.kind === "ramp") {
+      const g = buildRamp(sectionAtZ(this.mode, e.z).id, e.len ?? 12);
+      g.position.set(laneX(e.lane), 0, e.z);
+      return g;
+    }
+    if (e.base && (e.kind === "low" || e.kind === "high" || e.kind === "wall")) {
+      const g = buildRoofEquipment(e.kind, e.id);
+      g.position.set(laneX(e.lane), e.base, e.z);
       return g;
     }
     if (e.kind === "minor") {
@@ -888,8 +907,22 @@ export class WorldView {
   }
 
   /** Which area, look and kind of stretch goes at tile index idx. */
-  private tileSpec(idx: number): { section: string; variant: number; kind: TileKind; key: string } {
+  private tileSpec(idx: number): { section: string; variant: number; kind: TileKind; key: string; underground?: UndergroundKind } {
     const section = sectionFor(this.mode, idx).id;
+    // underground stretches: portal, bores and a station, each tunnel in its own colours
+    if (this.mode === "city") {
+      const z = idx * TILE + 1;
+      const st = this.sim.stages.find((x) => x.kind === "tunnel" && z >= x.z0 && z < x.z1);
+      if (st) {
+        const first = Math.round(st.z0 / TILE);
+        const last = Math.round(st.z1 / TILE) - 1;
+        const n = this.sim.stages.indexOf(st);
+        const mid = Math.floor((first + last) / 2);
+        const ug: UndergroundKind = idx === first ? "portal-in" : idx === last ? "portal-out" : idx === mid ? "station" : "tunnel";
+        const variant = (n * 3 + (ug === "tunnel" ? idx % 2 : 0)) % 10;
+        return { section, variant, kind: "normal", key: `ug:${ug}:${variant}`, underground: ug };
+      }
+    }
     let kind: TileKind = "normal";
     if (this.mode === "temple") {
       const here = this.junctionAtZ(idx * TILE);
@@ -903,10 +936,10 @@ export class WorldView {
     return { section, variant, kind, key: `${section}:${variant}:${kind}` };
   }
 
-  private tileFor(spec: { section: string; variant: number; kind: TileKind; key: string }): THREE.Group {
+  private tileFor(spec: { section: string; variant: number; kind: TileKind; key: string; underground?: UndergroundKind }): THREE.Group {
     let t = this.tiles.get(spec.key);
     if (!t) {
-      t = this.mode === "temple" ? buildTempleTile(this.lib, spec.section, spec.variant, spec.kind, this.quality) : buildCityTile(this.lib, spec.section, spec.variant, spec.kind, this.quality);
+      t = spec.underground ? buildUndergroundTile(spec.underground, spec.variant) : this.mode === "temple" ? buildTempleTile(this.lib, spec.section, spec.variant, spec.kind, this.quality) : buildCityTile(this.lib, spec.section, spec.variant, spec.kind, this.quality);
       // the town's buildings (one baked kit mesh per stretch, ~8k triangles) only receive shadows:
       // drawing them into the shadow map as well doubled the GPU work for shadows nobody sees
       if (this.mode !== "temple")
@@ -934,6 +967,16 @@ export class WorldView {
     return c;
   }
 
+  /** the area's palette, blended toward the underground's inside a tunnel (past its portal) */
+  private stagePalette(pz: number): Palette {
+    const base = paletteAt(this.mode, pz);
+    const st = this.mode === "city" ? this.sim.stages.find((x) => x.kind === "tunnel" && pz > x.z0 - 30 && pz < x.z1 + 10) : undefined;
+    if (!st) return base;
+    const inAt = st.z0 + 22; // the headwall sits 22 m into the portal stretch
+    const outAt = st.z1 - TILE + 18.6;
+    const k = Math.max(0, Math.min(1, (pz - inAt + 6) / 18, (outAt + 8 - pz) / 18));
+    return k > 0 ? mixPalette(base, UNDERGROUND, k) : base;
+  }
   private applyPalette(p: Palette) {
     const u = (this.sky.material as THREE.ShaderMaterial).uniforms;
     (u.top!.value as THREE.Color).set(p.top);

@@ -40,6 +40,9 @@ import {
 } from "./constants";
 import { Rng } from "./rng";
 import { OBSTACLE_BOUNDS, TrackGenerator, halfDepth, type Entity, type ObstacleKind } from "./track";
+import { buildTrainTop, floorAt, type Stage } from "./stages";
+
+const GRAVITY = 30;
 
 export type Intent = "left" | "right" | "jump" | "slide" | "board";
 export type SimState = "running" | "question" | "feedback" | "paused" | "crashed" | "over";
@@ -139,6 +142,13 @@ export class RunSimulation {
   private laneFromX = 0;
   private laneT = 1; // 0..1 progress of lane change
   y = 0;
+  /** height of the surface the runner stands on (0 on the track, 3.2 on a train roof) */
+  base = 0;
+  /** falling speed while dropping off a roof or into a gap (null when standing or jumping) */
+  private fallV: number | null = null;
+  /** the stages this run passes through (street between them) */
+  stages: Stage[] = [];
+  private nextStageZ = 450;
   private jumpT = -1; // seconds into jump, -1 = grounded
   private slideT = -1;
   private buffered: { intent: Intent; age: number } | null = null;
@@ -381,15 +391,34 @@ export class RunSimulation {
       this.x = this.laneFromX + (laneX(this.lane) - this.laneFromX) * t;
     } else this.x = laneX(this.lane);
 
-    // jump / slide
+    // jump / slide / fall, over whatever surface is underfoot (track, ramp or train roof)
+    const floor = floorAt(this.entities, this.z, this.x);
     if (this.jumpT >= 0) {
       this.jumpT += dt;
       const p = this.jumpT / JUMP_SEC;
       if (p >= 1) {
         this.jumpT = -1;
-        this.y = 0;
-        this.emit({ type: "land" });
-      } else this.y = jumpCurve(p) * (this.boardT > 0 && this.loadout.board?.ability === "high_jump" ? 1.5 : 1);
+        if (floor < this.base - 0.05) this.fallV = 0; // jumped off the end: keep falling
+        else this.land(floor);
+      } else {
+        this.y = this.base + jumpCurve(p) * (this.boardT > 0 && this.loadout.board?.ability === "high_jump" ? 1.5 : 1);
+        if (this.y < floor) {
+          // came down onto a higher surface (a ramp under the arc)
+          this.jumpT = -1;
+          this.land(floor);
+        }
+      }
+    } else if (this.fallV !== null) {
+      this.fallV += GRAVITY * dt;
+      this.y -= this.fallV * dt;
+      if (this.y <= floor) {
+        this.fallV = null;
+        this.land(floor);
+      }
+    } else {
+      if (floor > this.base) this.base = floor; // up a ramp
+      else if (floor < this.base - 0.05) this.fallV = 0; // stepped off a roof or into a gap
+      this.y = this.base;
     }
     if (this.slideT >= 0) {
       this.slideT += dt;
@@ -440,7 +469,7 @@ export class RunSimulation {
         return true;
       }
       case "jump":
-        if (this.jumpT >= 0) return false;
+        if (this.jumpT >= 0 || this.fallV !== null) return false;
         this.slideT = -1;
         this.jumpT = 0;
         this.emit({ type: "jump" });
@@ -448,10 +477,18 @@ export class RunSimulation {
       case "board":
         return this.startBoard() || true;
       case "slide":
+        if (this.fallV !== null) {
+          this.fallV = Math.max(this.fallV, 14); // drop faster
+          return false;
+        }
         if (this.jumpT >= 0) {
-          // fast drop: end the jump early, then slide
+          // fast drop: end the jump early, then slide (or fall to the surface below)
           this.jumpT = -1;
-          this.y = 0;
+          if (floorAt(this.entities, this.z, this.x) < this.base - 0.05) {
+            this.fallV = 14;
+            return false;
+          }
+          this.y = this.base;
         }
         this.slideT = 0;
         this.emit({ type: "slide" });
@@ -459,6 +496,15 @@ export class RunSimulation {
     }
   }
 
+  private land(floor: number) {
+    this.y = floor;
+    this.base = floor;
+    this.emit({ type: "land" });
+  }
+  /** in the air from a fall (off a roof or into a gap) */
+  get falling(): boolean {
+    return this.fallV !== null;
+  }
   get sliding(): boolean {
     return this.slideT >= 0;
   }
@@ -483,7 +529,7 @@ export class RunSimulation {
       }
       if (e.kind === "minor") {
         // small debris (cones, rocks, bushes): trip over it, lose speed, the pursuer closes in
-        if (dz > 0.5 || Math.abs(laneX(e.lane) - this.x) > 0.9 || pBottom > 0.5 || this.invulnT > 0 || this.boardT > 0) continue;
+        if (dz > 0.5 || Math.abs(laneX(e.lane) - this.x) > 0.9 || pBottom - (e.base ?? 0) > 0.5 || this.invulnT > 0 || this.boardT > 0) continue;
         e.collected = true;
         if (this.shield) {
           // a shield takes the knock instead
@@ -501,8 +547,11 @@ export class RunSimulation {
       if (dz > halfDepth(e) + PLAYER_HALF_DEPTH) continue;
       const dx = Math.abs(laneX(e.lane) - this.x);
       if (dx > 0.9 + PLAYER_HALF_WIDTH) continue;
-      const [bottom, top] = OBSTACLE_BOUNDS[kind];
-      if (!(pBottom < top && pTop > bottom)) continue;
+      const [b0, t0] = OBSTACLE_BOUNDS[kind];
+      const bottom = b0 + (e.base ?? 0);
+      const top = t0 + (e.base ?? 0);
+      // standing on a roof (pBottom at its top) is not a collision
+      if (!(pBottom < top - 0.05 && pTop > bottom)) continue;
       if (this.invulnT > 0) continue;
       if (dx > 0.9) {
         // clipped the side while changing lanes: bounce back and stumble
@@ -693,6 +742,10 @@ export class RunSimulation {
         if (this.spacing && this.nextEncounterZ < this.track.cursor + 40) this.nextEncounterZ = this.track.cursor + 40;
         continue;
       }
+      if (this.mode === "city" && this.track.cursor >= this.nextStageZ && !(this.spacing && this.track.cursor >= this.nextEncounterZ - 60)) {
+        this.placeStage();
+        continue;
+      }
       if (this.spacing && this.track.cursor >= this.nextEncounterZ) {
         this.placeEncounter();
         this.nextEncounterZ = this.track.cursor + this.rng.int(this.spacing[0], this.spacing[1]);
@@ -701,6 +754,57 @@ export class RunSimulation {
         this.entities.push(...this.track.chunk(tierAt(this.track.cursor)));
       }
     }
+  }
+
+  /**
+   * The next stage of the town: train roofs or an underground stretch (never the same twice in a
+   * row), then ordinary street for a while.
+   */
+  private placeStage() {
+    const last = this.stages[this.stages.length - 1]?.kind;
+    const kind = this.forceStage ?? (last === "trainTop" ? "tunnel" : last === "tunnel" ? "trainTop" : this.rng.next() < 0.55 ? "trainTop" : "tunnel");
+    this.forceStage = null;
+    if (kind === "trainTop") {
+      const z0 = Math.max(this.track.cursor, this.track.lastBlockerEnd + 16, this.track.lastActionZ + 18) + 6;
+      const { entities, end } = buildTrainTop(this.rng, z0, () => this.track.newId());
+      this.entities.push(...entities);
+      this.stages.push({ kind, z0, z1: end });
+      this.track.cursor = end;
+      this.track.calm(26); // a clear landing after the drop back to the track
+      this.track.lastBlockerEnd = end;
+      this.track.lastActionZ = end + 10;
+    } else {
+      // the tunnel is a place: the view builds its portal, tunnels and station; the gameplay inside
+      // is the normal mix (with the tunnel's own look and light)
+      const z0 = Math.ceil(this.track.cursor / 40) * 40; // the view builds 40 m stretches
+      this.stages.push({ kind, z0, z1: z0 + 40 * this.rng.int(6, 8) });
+    }
+    if (this.spacing && this.nextEncounterZ < this.track.cursor + 40) this.nextEncounterZ = this.track.cursor + 40;
+    this.nextStageZ = (kind === "tunnel" ? this.stages[this.stages.length - 1]!.z1 : this.track.cursor) + this.rng.int(260, 520);
+  }
+  /** QA and tutorials: the kind of the next stage to place */
+  forceStage: "trainTop" | "tunnel" | null = null;
+  /** QA: starts the next stage right ahead of the runner */
+  stageNow(kind: "trainTop" | "tunnel") {
+    this.entities = this.entities.filter((e) => e.z < this.z + 15);
+    this.track.cursor = this.z + 25;
+    this.track.lastBlockerEnd = this.track.lastActionZ = this.z;
+    this.forceStage = kind;
+    this.nextStageZ = 0;
+    this.stages = this.stages.filter((st) => st.z1 < this.z);
+    this.fillTrack();
+  }
+  /** the height of the surface at a point (track 0, ramps, train roofs 3.2) */
+  surfaceAt(z: number, x = this.x): number {
+    return floorAt(this.entities, z, x);
+  }
+  /** which stage a point of the track is in */
+  stageAt(z: number): Stage["kind"] {
+    for (let i = this.stages.length - 1; i >= 0; i--) {
+      const st = this.stages[i]!;
+      if (z >= st.z0 && z < st.z1) return st.kind;
+    }
+    return "street";
   }
 
   private placeEncounter() {

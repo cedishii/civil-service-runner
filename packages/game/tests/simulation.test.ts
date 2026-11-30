@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { floorAt } from "../src/sim/stages";
 import type { AnswerInput, GameQuestion, QuestionProvider, QuestionRequest } from "@app/contracts";
 import { RunSimulation, type Intent } from "../src/sim/simulation";
 import { TEMPLATES, halfDepth, rowIsPassable, templateIsPassable } from "../src/sim/track";
@@ -53,10 +54,26 @@ function autopilot(sim: RunSimulation) {
   const blockers = (lane: number, from: number, to: number) =>
     sim.entities.filter((e) => {
       if (e.lane !== lane || !["low", "high", "wall", "cart", "train", "minor"].includes(e.kind) || e.collected) return false;
+      // on the roofs, trains are the floor; on the track, roof equipment is overhead
+      if (sim.base > 1 && e.kind === "train") return false;
+      if ((e.base ?? 0) > sim.base + 1 || (e.base ?? 0) < sim.base - 1) return false;
+      // a train behind a ramp in your lane is the way up, not a wall
+      if (e.kind === "train" && sim.entities.some((r) => r.kind === "ramp" && r.lane === lane && Math.abs(r.z + (r.len ?? 12) / 2 - (e.z - halfDepth(e))) < 1 && r.z - (r.len ?? 12) / 2 - sim.z > -1)) return false;
       const h = halfDepth(e);
       return e.z + h - sim.z > from && e.z - h - sim.z < to;
     });
   const v = sim.speed;
+  // up on the roofs: jump the gaps between cars (the surface ahead drops away)
+  if (sim.base > 1 && !sim.jumping && !sim.falling) {
+    for (let k = 1; k < 0.35 * v + 1; k += 0.5) {
+      if (floorAt(sim.entities, sim.z + k, sim.x) < sim.base - 0.05) {
+        // a gap or the end of the line: jump a gap; at the end of the line just drop down
+        const resumes = floorAt(sim.entities, sim.z + k + 5, sim.x) >= sim.base - 0.05;
+        if (resumes && k > 0.35 * v - 1) sim.input("jump");
+        break;
+      }
+    }
+  }
   const near = blockers(sim.lane, 0, v * 1.1 + 6).sort((a, b) => a.z - halfDepth(a) - (b.z - halfDepth(b)))[0];
   if (!near) return;
   const d = near.z - halfDepth(near) - sim.z;

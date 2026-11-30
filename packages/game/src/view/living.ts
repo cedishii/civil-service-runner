@@ -157,6 +157,23 @@ export function animateLive(o: THREE.Object3D, time: number) {
     case "spin":
       o.rotation.z = time * 0.6 + ph;
       break;
+    case "flicker": {
+      // a tired tube light: mostly on, with the odd stutter
+      const k = Math.sin(time * 23 + ph * 7) + Math.sin(time * 3.1 + ph);
+      o.visible = k > -1.6;
+      break;
+    }
+    case "advert": {
+      // an advert board cycling through its panels
+      const n = o.children.length;
+      const cur = Math.floor((time + ph) / 3) % n;
+      o.children.forEach((c, i) => (c.visible = i === cur));
+      break;
+    }
+    case "pass":
+      // a train's lights rushing past in the next tunnel bore
+      o.position.z = (((time * 38 + ph * 13) % 60) + 60) % 60 - 10;
+      break;
   }
 }
 

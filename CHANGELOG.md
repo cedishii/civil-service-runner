@@ -2,6 +2,31 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-02
+
+### Added
+- **Stages:** runs in Neon City Run now pass through a varied sequence of stages (never the same kind twice in a row) with ordinary street in between, so no two runs follow the same route.
+- **Train-top sections:**
+  - Run up a ramp car onto a line of parked trains and along their roofs, 3.2 m up.
+  - Gaps between cars must be jumped. If you miss, you drop into the gap and hit the next car.
+  - Roof equipment: ventilation units to jump, signal gantries hung across the roofs to slide under, and electrical housings you step around onto the neighbouring roof line.
+  - The section ends with a drop back to the track.
+  - The camera rises with you, so the town spreads out below.
+  - The simulation now has real surfaces: ramps, roofs, falling with gravity, landing, stepping off a roof safely onto empty track, and obstacles with a base height.
+  - The layout always leaves a ground route, and the main line runs on an outer lane so a runner who stays down is never boxed in.
+- **Underground sections:**
+  - You see a portal in a concrete headwall with a lit line sign, then enter ribbed tunnels with strip lights (some flicker), cable trays, signal lamps, and a train's lights rushing past in the next bore.
+  - Midway there's a station with platforms, yellow safety edges, tiled walls in the line colour, columns, benches, line signs and advert boards that cycle.
+  - You leave through an exit portal back into daylight.
+  - The lighting fades into a dark, warm underground palette and back, trains underground are silver metro cars with lit windows, and each tunnel has its own colours.
+
+### Tested
+- 20 roof layouts crossed from ramp to drop.
+- An unjumped gap crashes into the next car; a jumped gap lands on the next car.
+- Stepping off a roof drops safely; roof vents collide at roof height.
+- 12 runs produce 12 different stage sequences.
+- The 2.5 km fairness run (25 seeds) still passes with stages in the mix.
+
 ## [0.13.0] - 2026-12-02
 
 ### Fixed

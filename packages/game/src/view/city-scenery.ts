@@ -190,6 +190,10 @@ function trackMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Three lanes of track (bed, sleepers, two steel rails each) so lanes read at a glance. */
+/** The three lane tracks (beds and rails) for one stretch, for other scenery builders. */
+export function trackBed(parts: THREE.Object3D[]) {
+  laneTracks({ parts } as unknown as Ctx);
+}
 function laneTracks(ctx: Ctx) {
   railMat ??= new THREE.MeshStandardMaterial({ color: "#c9cdd6", metalness: 0.85, roughness: 0.3 });
   for (const lx of [2.2, 0, -2.2]) {

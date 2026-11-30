@@ -137,6 +137,28 @@ function carriage(lib: AssetLibrary, section: string, len: number, rng: Rng, fro
       }
     }
   };
+  if (section === "metro") {
+    // a metro car: brushed silver, a line-colour stripe, a band of lit windows, sliding doors
+    const body = mat("metro-body", () => new THREE.MeshStandardMaterial({ color: "#c9ced8", metalness: 0.75, roughness: 0.32 }));
+    const stripe = mat("metro-stripe", () => new THREE.MeshStandardMaterial({ color: "#2fc4c4", emissive: "#1a8a8a", emissiveIntensity: 0.4, roughness: 0.4 }));
+    const lit = mat("metro-window", () => new THREE.MeshStandardMaterial({ color: "#fff4d0", emissive: "#ffe6a8", emissiveIntensity: 1.4 }));
+    g.add(box(body, W, 2.05, len, 0, 2.0, 0));
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(W / 2, W / 2, len, 12, 1, false, -Math.PI / 2, Math.PI), body);
+    roof.rotation.x = Math.PI / 2;
+    roof.scale.set(1, 1, 0.22);
+    roof.position.set(0, 3.02, 0);
+    g.add(roof);
+    for (const sd of [-1, 1]) {
+      g.add(box(stripe, 0.03, 0.22, len, sd * (W / 2 + 0.01), 1.35, 0));
+      for (let z = -len / 2 + 0.9; z < len / 2 - 0.6; z += 1.3) g.add(box(lit, 0.03, 0.55, 0.95, sd * (W / 2 + 0.02), 2.35, z));
+      for (const z of [-len / 4, len / 4]) g.add(box(dark(), 0.04, 1.6, 1.0, sd * (W / 2 + 0.025), 1.8, z));
+    }
+    if (front) {
+      g.add(box(dark(), W - 0.2, 0.9, 0.05, 0, 2.35, -len / 2 - 0.02));
+      for (const x of [-0.6, 0.6]) g.add(box(lit, 0.3, 0.16, 0.05, x, 1.35, -len / 2 - 0.03));
+    }
+    return g;
+  }
   if (section === "docks") {
     // flatcar with cargo under rope
     const deck = mat("deck", () => new THREE.MeshStandardMaterial({ map: boards(), color: "#9a6a3e", roughness: 0.85 }));

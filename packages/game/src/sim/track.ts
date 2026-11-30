@@ -2,7 +2,7 @@ import { Rng } from "./rng";
 
 export type ObstacleKind = "low" | "high" | "wall" | "cart" | "train";
 export type PickupKind = "quill" | "magnet" | "shield" | "double";
-export type MarkerKind = "gate" | "checkpoint" | "door" | "junction" | "minor";
+export type MarkerKind = "gate" | "checkpoint" | "door" | "junction" | "minor" | "ramp";
 export type EntityKind = ObstacleKind | PickupKind | MarkerKind;
 
 export interface Entity {
@@ -16,6 +16,8 @@ export interface Entity {
   vz?: number;
   /** Trains: length along the track in metres (z is the centre). */
   len?: number;
+  /** Obstacles on a raised surface (train roofs): their collision box starts at this height. */
+  base?: number;
   collected?: boolean;
   /** Encounter id for markers. */
   encounterId?: number;
@@ -172,8 +174,8 @@ export class TrackGenerator {
   /** Compresses chunks as the run goes on (1 = as authored). Set by the simulation. */
   pace = 1;
   /** End of the last lane-blocker placed (for safe seams between chunks). */
-  private lastBlockerEnd = -Infinity;
-  private lastActionZ = -Infinity;
+  lastBlockerEnd = -Infinity; // (read and set by stages too)
+  lastActionZ = -Infinity;
 
   constructor(seed: string) {
     this.rng = new Rng(seed + ":track");
