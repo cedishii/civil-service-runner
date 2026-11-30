@@ -2,6 +2,21 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-02
+
+### Fixed
+- **Blurry graphics:** the game lowered its render resolution down to 0.6× the screen's CSS size whenever a frame took over 19 ms, which most phones hit, and stayed there. On a 3× phone screen that's a fifth of the native resolution. Each preset now renders at a fixed, sharp resolution (Smooth 1.5×, Balanced 2×, Sharp up to 2.5×). If a device truly can't keep up, it lowers resolution once, by one step, after 8 s, and never below half the native density. Textures now use anisotropic filtering, so the track stays sharp at the low camera's grazing angle.
+- **Lag and stutter** (measured, with the CPU throttled 4× to approximate a phone):
+  - The curve subdivision split meshes in every direction. It now splits only along the track: city triangles went from 553k to about 290k at Balanced, and the ruins from 104k to 33-48k.
+  - The town's buildings no longer draw into the shadow map (246k shadow triangles a frame nobody could see).
+  - The per-frame curve pass subdivided new scenery on the spot with slow nested arrays, causing spikes up to 404 ms. Subdivision now uses typed arrays and runs while stretches are pre-built ahead of the runner (spike down to about 33 ms), and the scene-wide pass runs every 128 frames instead of every 16.
+  - Scenery stretches are pooled and reused instead of re-cloned. City memory went from 256 MB to 82 MB. The worst update spike fell from 1.8 s to about 0.2 s (throttled).
+- Debris now counts as a jump action in the generator, so a jump barrier never follows it too closely across chunk boundaries.
+
+### Changed
+- **Brisker start:** the run starts at 13 m/s (was 10).
+- **Graphics presets renamed:** Smooth, Balanced and Sharp, each saying what it trades.
+
 ## [0.12.0] - 2026-12-02
 
 ### Changed

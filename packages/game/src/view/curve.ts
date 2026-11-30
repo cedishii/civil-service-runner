@@ -15,9 +15,19 @@ const BEND = `
     mvPosition.x += uCurve.y * cz * cz; }
 `;
 
+/** Max anisotropic filtering for textures (set by the renderer): keeps the track sharp at grazing angles. */
+export const TEXTURE = { anisotropy: 4 };
+
 export function curveMaterial(m: THREE.Material) {
   if (done.has(m) || (m as THREE.ShaderMaterial).isShaderMaterial) return;
   done.add(m);
+  const mm = m as THREE.MeshStandardMaterial;
+  for (const t of [mm.map, mm.emissiveMap, mm.normalMap]) {
+    if (t && t.anisotropy < TEXTURE.anisotropy) {
+      t.anisotropy = TEXTURE.anisotropy;
+      t.needsUpdate = true;
+    }
+  }
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     prev?.call(m, shader, renderer);
@@ -69,7 +79,8 @@ function tessellate(o: THREE.Object3D) {
   mesh.updateWorldMatrix(true, false);
   const scale = mesh.matrixWorld.getMaxScaleOnAxis();
   const size = g.boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(scale);
-  const extent = Math.max(size.x, size.z);
+  // only long runs along the track need more vertices (the bend grows with distance ahead)
+  const extent = size.z;
   if (extent < MAX_EDGE * 1.6 || extent > 400) return;
   // far bigger pieces (backdrops) get a coarser grid so the triangle count stays small
   const edge = Math.max(MAX_EDGE, extent / 40) / scale;
@@ -84,46 +95,71 @@ function tessellate(o: THREE.Object3D) {
   if (out !== g) mesh.geometry = out;
 }
 
-/** Splits triangles along their longest edge until no edge is longer than `maxLen` (all attributes interpolated). */
+/**
+ * Splits triangles along the track (z) until no triangle spans more than `maxLen` in depth. All vertex
+ * attributes are interpolated. Works on flat typed arrays: this runs while new stretches are built.
+ */
 function subdivide(src: THREE.BufferGeometry, maxLen: number): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src;
   const names = Object.keys(g.attributes);
   const attrs = names.map((n) => g.getAttribute(n) as THREE.BufferAttribute);
+  const sizes = attrs.map((a) => a.itemSize);
+  const stride = sizes.reduce((a, b) => a + b, 0);
   const pos = g.getAttribute("position") as THREE.BufferAttribute;
-  // quick check: nothing to do if every edge is already short
+  const n = pos.count;
+  // gather every vertex into one interleaved array (position first, so z is at index 2)
+  const order = [names.indexOf("position"), ...names.map((_, i) => i).filter((i) => names[i] !== "position")];
+  const offs: number[] = [];
+  let o = 0;
+  for (const k of order) {
+    offs[k] = o;
+    o += sizes[k]!;
+  }
+  const verts = new Float32Array(n * stride);
+  for (let i = 0; i < n; i++) for (const k of order) for (let c = 0; c < sizes[k]!; c++) verts[i * stride + offs[k]! + c] = attrs[k]!.getComponent(i, c);
   let long = false;
-  for (let i = 0; i < pos.count && !long; i += 3) {
-    for (let k = 0; k < 3; k++) {
-      const a = i + k, b = i + ((k + 1) % 3);
-      if (Math.hypot(pos.getX(a) - pos.getX(b), pos.getY(a) - pos.getY(b), pos.getZ(a) - pos.getZ(b)) > maxLen) long = true;
-    }
+  for (let i = 0; i < n && !long; i += 3) {
+    const za = verts[i * stride + 2]!, zb = verts[(i + 1) * stride + 2]!, zc = verts[(i + 2) * stride + 2]!;
+    if (Math.max(za, zb, zc) - Math.min(za, zb, zc) > maxLen) long = true;
   }
   if (!long) return src;
-  type V = number[][]; // per attribute, its components
-  const read = (i: number): V => attrs.map((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c)));
-  const mid = (a: V, b: V): V => a.map((comp, k) => comp.map((v, c) => (v + b[k]![c]!) / 2));
-  const dist = (a: V, b: V) => Math.hypot(a[0]![0]! - b[0]![0]!, a[0]![1]! - b[0]![1]!, a[0]![2]! - b[0]![2]!);
-  const outs: number[][] = attrs.map(() => []);
-  const emit = (v: V) => v.forEach((comp, k) => outs[k]!.push(...comp));
+  let out = new Float32Array(Math.max(1024, n * stride * 2));
+  let len = 0;
+  const push = (v: Float32Array, at: number) => {
+    if (len + stride > out.length) {
+      const bigger = new Float32Array(out.length * 2);
+      bigger.set(out);
+      out = bigger;
+    }
+    for (let c = 0; c < stride; c++) out[len + c] = v[at + c]!;
+    len += stride;
+  };
+  const scratch: Float32Array[] = [];
   let budget = 60000; // triangles
-  const split = (a: V, b: V, c: V, depth: number) => {
-    const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
+  // a, b, c: (array, offset) pairs
+  const split = (A: Float32Array, a: number, B: Float32Array, b: number, C: Float32Array, c: number, depth: number) => {
+    const ab = Math.abs(A[a + 2]! - B[b + 2]!), bc = Math.abs(B[b + 2]! - C[c + 2]!), ca = Math.abs(C[c + 2]! - A[a + 2]!);
     const m = Math.max(ab, bc, ca);
     if (m <= maxLen || depth > 10 || budget <= 0) {
-      emit(a); emit(b); emit(c);
+      push(A, a); push(B, b); push(C, c);
       budget--;
       return;
     }
-    if (m === ab) { const x = mid(a, b); split(a, x, c, depth + 1); split(x, b, c, depth + 1); }
-    else if (m === bc) { const x = mid(b, c); split(a, b, x, depth + 1); split(a, x, c, depth + 1); }
-    else { const x = mid(c, a); split(a, b, x, depth + 1); split(x, b, c, depth + 1); }
+    const X = scratch[depth] ?? (scratch[depth] = new Float32Array(stride));
+    const mid = (P: Float32Array, p: number, Q: Float32Array, q: number) => { for (let k = 0; k < stride; k++) X[k] = (P[p + k]! + Q[q + k]!) / 2; };
+    // copy X before recursing (deeper levels reuse their own scratch)
+    if (m === ab) { mid(A, a, B, b); const x = X.slice(); split(A, a, x, 0, C, c, depth + 1); split(x, 0, B, b, C, c, depth + 1); }
+    else if (m === bc) { mid(B, b, C, c); const x = X.slice(); split(A, a, B, b, x, 0, depth + 1); split(A, a, x, 0, C, c, depth + 1); }
+    else { mid(C, c, A, a); const x = X.slice(); split(A, a, B, b, x, 0, depth + 1); split(x, 0, B, b, C, c, depth + 1); }
   };
-  for (let i = 0; i < pos.count; i += 3) split(read(i), read(i + 1), read(i + 2), 0);
-  const out = new THREE.BufferGeometry();
+  for (let i = 0; i < n; i += 3) split(verts, i * stride, verts, (i + 1) * stride, verts, (i + 2) * stride, 0);
+  const count = len / stride;
+  const res = new THREE.BufferGeometry();
   attrs.forEach((a, k) => {
-    const arr = new Float32Array(outs[k]!);
-    out.setAttribute(names[k]!, new THREE.BufferAttribute(arr, a.itemSize, false)); // values were read decoded
+    const arr = new Float32Array(count * a.itemSize);
+    for (let i = 0; i < count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = out[i * stride + offs[k]! + c]!;
+    res.setAttribute(names[k]!, new THREE.BufferAttribute(arr, a.itemSize, false)); // values were read decoded
   });
-  out.computeBoundingSphere();
-  return out;
+  res.computeBoundingSphere();
+  return res;
 }

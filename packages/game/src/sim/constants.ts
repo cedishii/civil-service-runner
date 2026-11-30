@@ -28,7 +28,7 @@ export const PLAYER_HALF_DEPTH = 0.4;
 export const PLAYER_HEIGHT = 1.8;
 export const PLAYER_SLIDE_HEIGHT = 0.9;
 
-export const START_SPEED = 10;
+export const START_SPEED = 13; // a brisk start (was 10)
 export const MAX_SPEED = 30;
 
 /** Speed in m/s for a distance in metres: eases from 10 to ~22 over ~3 km, then grows slowly. */

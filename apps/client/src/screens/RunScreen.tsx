@@ -102,9 +102,11 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
     simRef.current = sim;
     // end-to-end tests can reach the running simulation (off unless this flag is set)
     if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __sim?: RunSimulation }).__sim = sim;
+    const exposeView = localStorage.getItem("e2e-hooks") === "1";
     // the polished world when assets loaded; the simple procedural view as a fallback
     const view = assets && cosmetics ? new WorldView(canvas, sim, assets, settings.quality, cosmetics, characterModel ?? "male-a", mode) : new GameView(canvas, sim, settings.quality, cosmetics);
     if (view instanceof WorldView) view.onTrick = () => audio.sfx("whoosh", { volume: 0.3, vary: 0.08 });
+    if (exposeView) (window as unknown as { __view?: unknown }).__view = view;
     const resize = () => view.resize(canvas.clientWidth, canvas.clientHeight);
     resize();
     window.addEventListener("resize", resize);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { GameMode, Junction, RunSimulation, SimEvent } from "../sim/simulation";
 import type { Entity } from "../sim/track";
 import { JUMP_SEC, SLIDE_SEC, laneX } from "../sim/constants";
-import { CURVE, curveObject } from "./curve";
+import { CURVE, TEXTURE, curveObject } from "./curve";
 import { Rng } from "../sim/rng";
 import { KIT, bake, place, type AssetLibrary, type CharacterRig, type PoseOffsets } from "./assets";
 import { buildCloud, buildIsland } from "./scenery";
@@ -128,14 +128,18 @@ export class WorldView {
     this.quality = quality;
     this.mode = mode;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
-    this.maxRatio = Math.min(window.devicePixelRatio, quality === "high" ? 2 : quality === "medium" ? 1.5 : 1);
+    // A fixed, sharp render resolution per preset. (It used to drop to 0.6x the CSS size whenever a
+    // frame took over 19 ms, which on a phone's 3x screen meant a fifth of the native resolution:
+    // that was the blur.) The renderer is the screen's own up to these caps.
+    this.maxRatio = Math.min(window.devicePixelRatio, quality === "high" ? 2.5 : quality === "medium" ? 2 : 1.5);
     this.ratio = this.maxRatio;
     this.renderer.setPixelRatio(this.ratio);
+    TEXTURE.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = quality !== "low";
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     // soft studio reflections so metal (coins, lanterns) catches light
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -373,23 +377,35 @@ export class WorldView {
     return this.ratio;
   }
 
+  /** Profiling: time spent per frame in world updates and in the draw call, plus renderer counts. */
+  readonly perf = { frames: 0, updateMs: 0, drawMs: 0, maxUpdateMs: 0, maxDrawMs: 0, calls: 0, triangles: 0, geometries: 0, textures: 0, slotRebuilds: 0, entitiesBuilt: 0, maxSlotMs: 0, maxBuildMs: 0, maxCurveMs: 0, maxEntityMs: 0 };
   render(dt: number) {
+    const tStart = performance.now();
     const sim = this.sim;
     this.time += dt;
     this.adaptResolution(dt);
     const pz = sim.z;
 
     // world slots: slot k shows the stretch that starts at tileIndex * TILE
+    const tSlots = performance.now();
     const first = Math.floor((pz - 10) / TILE);
     for (let idx = first; idx < first + SLOTS; idx++) {
       const slot = this.slots[((idx % SLOTS) + SLOTS) % SLOTS]!;
       const spec = this.tileSpec(idx);
       const key = `${idx}|${spec.key}`;
       if (slot.key === key) continue;
+      // stretches repeat, so their copies are pooled by key: reusing one is far cheaper than cloning
+      if (slot.key) {
+        const oldKey = slot.key.slice(slot.key.indexOf("|") + 1);
+        const pool = this.slotPool.get(oldKey) ?? [];
+        if (pool.length < 3) pool.push([...slot.group.children]);
+        this.slotPool.set(oldKey, pool);
+      }
       slot.group.clear();
       slot.live = [];
-      for (const m of this.tileFor(spec).children) {
-        const c = m.clone(true);
+      this.perf.slotRebuilds++;
+      const reuse = this.slotPool.get(spec.key)?.pop();
+      for (const c of reuse ?? this.tileFor(spec).children.map((m) => m.clone(true))) {
         slot.group.add(c);
         c.traverse((o) => o.userData.anim && slot.live.push(o));
       }
@@ -398,6 +414,8 @@ export class WorldView {
       slot.key = key;
     }
     for (const slot of this.slots) this.parentFor(slot.group, slot.index * TILE);
+    const tBuild = performance.now();
+    this.perf.maxSlotMs = Math.max(this.perf.maxSlotMs, tBuild - tSlots);
     // build the next stretches ahead of time, one per frame, so new areas never stall the run
     for (let idx = first + SLOTS; idx < first + SLOTS + 3; idx++) {
       const spec = this.tileSpec(idx);
@@ -406,9 +424,13 @@ export class WorldView {
         break;
       }
     }
+    const tCurve = performance.now();
+    this.perf.maxBuildMs = Math.max(this.perf.maxBuildMs, tCurve - tBuild);
     this.applyPalette(this.override ?? paletteAt(this.mode, pz));
     // rolling world: the road crests and bends away; slow drifts give rises, dips and curves
-    if ((this.frameNo++ & 15) === 0) curveObject(this.scene);
+    // a rare safety pass for anything added elsewhere (cheap: patched objects are remembered)
+    if ((this.frameNo++ & 127) === 0) curveObject(this.scene);
+    this.perf.maxCurveMs = Math.max(this.perf.maxCurveMs, performance.now() - tCurve);
     // stronger rolling world: the road visibly falls away over the crest and swings left and right
     const lateral = this.mode === "temple" ? 0.0006 : 0.0015;
     CURVE.value.set(0.0019 + 0.0008 * Math.sin(this.time * 0.045) + 0.0004 * Math.sin(this.time * 0.11), lateral * Math.sin(this.time * 0.033) + lateral * 0.4 * Math.sin(this.time * 0.09));
@@ -432,7 +454,7 @@ export class WorldView {
     this.sky.position.set(0, 0, pz);
 
     this.updateCharacter(dt);
-    this.updateEntities();
+    { const tE = performance.now(); this.updateEntities(); this.perf.maxEntityMs = Math.max(this.perf.maxEntityMs, performance.now() - tE); }
     if (this.mode === "temple") this.updateTemple(dt);
 
     // sun and shadow box follow the runner
@@ -483,7 +505,20 @@ export class WorldView {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
       this.camera.updateProjectionMatrix();
     }
+    const tDraw = performance.now();
     this.renderer.render(this.scene, this.camera);
+    const tEnd = performance.now();
+    const P = this.perf;
+    P.frames++;
+    P.updateMs += tDraw - tStart;
+    P.drawMs += tEnd - tDraw;
+    P.maxUpdateMs = Math.max(P.maxUpdateMs, tDraw - tStart);
+    P.maxDrawMs = Math.max(P.maxDrawMs, tEnd - tDraw);
+    const info = this.renderer.info;
+    P.calls = info.render.calls;
+    P.triangles = info.render.triangles;
+    P.geometries = info.memory.geometries;
+    P.textures = info.memory.textures;
   }
 
   private updateCharacter(dt: number) {
@@ -753,6 +788,7 @@ export class WorldView {
 
   private makeEntity(e: Entity): THREE.Object3D {
     const lib = this.lib;
+    this.perf.entitiesBuilt++;
     if (e.kind === "junction") return new THREE.Group(); // drawn by the corner piece and the bent path
     if (e.kind === "train") {
       const g = buildTrain(lib, sectionAtZ(this.mode, e.z).id, e.len ?? 20, e.id, !!e.vz);
@@ -871,11 +907,22 @@ export class WorldView {
     let t = this.tiles.get(spec.key);
     if (!t) {
       t = this.mode === "temple" ? buildTempleTile(this.lib, spec.section, spec.variant, spec.kind, this.quality) : buildCityTile(this.lib, spec.section, spec.variant, spec.kind, this.quality);
+      // the town's buildings (one baked kit mesh per stretch, ~8k triangles) only receive shadows:
+      // drawing them into the shadow map as well doubled the GPU work for shadows nobody sees
+      if (this.mode !== "temple")
+        t.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh && (m.material as THREE.Material)?.name === "colormap") m.castShadow = false;
+        });
+      // prepare the curve (materials and finer geometry) now, while the stretch is built ahead of
+      // the runner, so nothing heavy happens when it scrolls into view
+      curveObject(t);
       this.tiles.set(spec.key, t);
     }
     return t;
   }
 
+  private slotPool = new Map<string, THREE.Object3D[][]>();
   private cornerProtos = new Map<string, THREE.Group>();
   private cornerFor(dir: "left" | "right", section: string): THREE.Group {
     const key = `${dir}:${section}`;
@@ -906,14 +953,18 @@ export class WorldView {
     this.renderer.toneMappingExposure = p.exposure;
   }
 
+  /**
+   * If the device clearly can't keep up, lower the resolution once, by a single step, after a settling
+   * period, and never below what still looks sharp; no continual changes in sharpness.
+   */
   private adaptResolution(dt: number) {
     if (dt <= 0 || dt > 0.25) return;
-    this.frameAvg = this.frameAvg * 0.95 + dt * 1000 * 0.05;
+    this.frameAvg = this.frameAvg * 0.97 + dt * 1000 * 0.03;
     this.sinceAdjust += dt;
-    if (this.sinceAdjust < 2) return;
+    if (this.sinceAdjust < 8 || this.ratio < this.maxRatio) return;
+    const floor = Math.min(this.maxRatio, Math.max(1, window.devicePixelRatio * 0.5));
     let next = this.ratio;
-    if (this.frameAvg > 19 && this.ratio > 0.6) next = Math.max(0.6, this.ratio - 0.15);
-    else if (this.frameAvg < 13 && this.ratio < this.maxRatio) next = Math.min(this.maxRatio, this.ratio + 0.1);
+    if (this.frameAvg > 26) next = Math.max(floor, this.ratio * 0.8);
     if (next !== this.ratio) {
       this.ratio = next;
       const size = this.renderer.getSize(new THREE.Vector2());

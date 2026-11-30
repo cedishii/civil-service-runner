@@ -225,7 +225,8 @@ export class TrackGenerator {
       if (clear) out.push({ id: this.newId(), kind: "minor", lane, z });
     }
     for (const e of out) if (LANE_BLOCKERS.has(e.kind)) this.lastBlockerEnd = Math.max(this.lastBlockerEnd, e.z + (e.len ?? 1.6) / 2);
-    for (const e of out) if (e.kind === "low" || e.kind === "high") this.lastActionZ = Math.max(this.lastActionZ, e.z);
+    // debris needs a jump too, so it counts as an action: the next chunk never asks for another jump too soon
+    for (const e of out) if (e.kind === "low" || e.kind === "high" || e.kind === "minor") this.lastActionZ = Math.max(this.lastActionZ, e.z);
     this.cursor += length * k;
     return out;
   }

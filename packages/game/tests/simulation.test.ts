@@ -61,7 +61,8 @@ function autopilot(sim: RunSimulation) {
   if (!near) return;
   const d = near.z - halfDepth(near) - sim.z;
   if (near.kind === "low" || near.kind === "minor") {
-    if (!busy && d < 0.35 * v + 0.6) sim.input("jump");
+    // a jump cancels a slide, as it does for players
+    if (!sim.jumping && d < 0.35 * v + 0.6) sim.input("jump");
     return;
   }
   if (near.kind === "high") {
@@ -174,7 +175,7 @@ describe("runner simulation", () => {
   });
 
   it("speeds up over distance within limits", () => {
-    expect(speedAt(0)).toBe(10);
+    expect(speedAt(0)).toBe(13); // a brisk start
     expect(speedAt(3000)).toBeGreaterThan(20);
     expect(speedAt(100000)).toBeLessThanOrEqual(30);
   });
@@ -327,7 +328,7 @@ describe("question encounters", () => {
     expect(sim.revive()).toBe(true);
     expect(sim.walletSpent).toBe(100);
     expect(sim.entities.some((e) => e.kind === "wall")).toBe(false);
-    sim.entities = [{ id: 3, kind: "wall", lane: 1, z: sim.z + 30 }];
+    sim.entities = [{ id: 3, kind: "wall", lane: 1, z: sim.z + 45 }]; // beyond the revive's invulnerability
     run(sim, 5);
     expect(sim.state).toBe("crashed");
     expect(sim.revive()).toBe(false);

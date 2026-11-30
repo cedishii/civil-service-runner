@@ -60,9 +60,9 @@ export function Profile({ nav }: { nav: Nav }) {
       <div className="card stack">
         <label className="lbl">Graphics quality</label>
         <select className="field" value={settings.quality} onChange={(e) => set({ quality: e.target.value as Settings["quality"] })}>
-          <option value="low">Low (older phones)</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
+          <option value="low">Smooth: fastest, for older phones (no shadows, 1.5x resolution)</option>
+          <option value="medium">Balanced: shadows and smooth edges (2x resolution)</option>
+          <option value="high">Sharp: full detail (up to 2.5x resolution)</option>
         </select>
         <Toggle label="Calm mode: every question pauses the run" value={settings.calmMode} onChange={(v) => set({ calmMode: v })} />
         <Toggle label="On-screen control buttons" value={settings.onScreenButtons} onChange={(v) => set({ onScreenButtons: v })} />
