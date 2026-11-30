@@ -23,9 +23,9 @@ export interface Entity {
 
 /** Vertical extent of obstacles (bottom, top) in metres. */
 export const OBSTACLE_BOUNDS: Record<ObstacleKind, [number, number]> = {
-  low: [0, 1.0], // jump over (a solid lane-wide barricade)
-  high: [1.0, 2.6], // slide under
-  wall: [0, 3], // change lane
+  low: [0, 1.25], // jump over (a solid lane-wide barricade; the jump peaks at 2.3 m)
+  high: [1.0, 3.8], // slide under (a tall, heavy structure over a clear opening)
+  wall: [0, 4.4], // change lane
   cart: [0, 2.2], // change lane; moves
   train: [0, 3.2], // a long lane-blocker: too tall to jump, change lane
 };

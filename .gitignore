@@ -34,3 +34,4 @@ apps/client/android/build/
 apps/client/e2e/__screens__/
 test-results/
 playwright-report/
+test-results-*/

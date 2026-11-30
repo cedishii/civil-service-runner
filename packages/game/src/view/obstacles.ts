@@ -22,6 +22,7 @@ export function buildObstacle(lib: AssetLibrary, section: string, kind: Obstacle
   };
   const v = id % 3;
   const wall = kind === "wall";
+  if (wall) g.scale.y = 1.35; // as tall as the barricade blocks
   switch (section) {
     case "market":
       if (wall) {

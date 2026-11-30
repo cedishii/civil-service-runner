@@ -20,12 +20,16 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 const SLOTS = 5;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
-const CHAR_SCALE = 2.5; // a touch smaller so obstacles read taller and more of the track shows
+const CHAR_SCALE = 2.6; // a touch smaller than before so obstacles read taller
 // chase camera framing (after the reference: high, steep, the track fills the screen)
-const CAM_H = 6.9;
-const CAM_BACK = 7.1;
-const CAM_LOOK_Y = 0.6;
-const CAM_AHEAD = 8.5;
+// A low chase camera close behind the runner, looking down the lane: obstacles and trains loom
+// over you, the lane fills the screen and the world visibly bends away at the horizon.
+// Telephoto framing: far back with a narrow lens, so the runner stays small near the bottom while
+// everything ahead looks big and tall (runner ~18% of the height at ~79% down, horizon ~1/3 down).
+const CAM_H = 4.5;
+const CAM_BACK = 11;
+const CAM_LOOK_Y = 0.1;
+const CAM_AHEAD = 13;
 
 /** Shop sky themes override the area palettes in the town. */
 function skyOverride(c: Cosmetics, mode: GameMode): Palette | null {
@@ -85,7 +89,7 @@ export class WorldView {
   private wasJumping = false;
   private squash = 0;
   private lean = 0;
-  private fovBase = 62;
+  private fovBase = 60;
   private ratio = 1;
   private maxRatio = 1;
   private frameAvg = 16.7;
@@ -212,7 +216,7 @@ export class WorldView {
     };
     if (mode === "temple") {
       const p = lib.character("knight");
-      p.root.scale.setScalar(CHAR_SCALE * 1.35);
+      p.root.scale.setScalar(CHAR_SCALE * 1.2);
       tint(p, "#8e8a7e", "#0a1412");
       const head = headOf(p);
       if (head) {
@@ -361,7 +365,7 @@ export class WorldView {
   resize(width: number, height: number) {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
-    this.fovBase = this.camera.aspect < 0.7 ? 70 : 60;
+    this.fovBase = this.camera.aspect < 0.7 ? 48 : 42;
     this.camera.updateProjectionMatrix();
   }
 
@@ -443,14 +447,14 @@ export class WorldView {
     this.lines.update(dt, pz, sim.speed, sim.boardActive || sim.magnetT > 0);
 
     // camera: smooth follow, speed FOV kick, shake
-    this.camX = THREE.MathUtils.damp(this.camX, sim.x * 0.6, 8, dt);
+    this.camX = THREE.MathUtils.damp(this.camX, sim.x * 0.85, 9, dt); // stay on the runner's lane
     const shakeX = (Math.random() - 0.5) * this.shake;
     const shakeY = (Math.random() - 0.5) * this.shake;
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.camDip = Math.max(0, this.camDip - dt * 4);
     const dip = Math.sin(this.camDip * Math.PI) * 0.35;
     // a high chase camera looking down the track (~25°): the road fills the screen and reads in depth
-    const camY = CAM_H + sim.y * 0.3 - dip; // follow jumps only partly so their height reads on screen
+    const camY = CAM_H + sim.y * 0.45 - dip; // follow jumps partly so their height still reads on screen
     this.camera.position.set(this.camX + shakeX, camY + shakeY, pz - CAM_BACK);
     // approaching a corner, the camera leans toward the side passage so the turn reads early
     let hint = 0;
@@ -462,19 +466,19 @@ export class WorldView {
       }
     }
     this.camHint = THREE.MathUtils.damp(this.camHint, hint, 4, dt);
-    this.camera.lookAt(this.camX * 0.45 + this.camHint, CAM_LOOK_Y + sim.y * 0.45 - dip * 0.5, pz + CAM_AHEAD);
+    this.camera.lookAt(this.camX * 0.8 + this.camHint, CAM_LOOK_Y + sim.y * 0.35 - dip * 0.5, pz + CAM_AHEAD);
     if (this.introT < 1) {
       // start in front of the runner looking at them, then swing round behind on an arc
       const k = THREE.MathUtils.smootherstep(this.introT, 0, 1);
       const ang = (1 - k) * Math.PI * 0.95;
-      const r = THREE.MathUtils.lerp(5.2, CAM_BACK, k);
+      const r = THREE.MathUtils.lerp(6.5, CAM_BACK, k);
       // stay within the path's width and arc up and over, so scenery beside the path never blocks the shot
       const from = new THREE.Vector3(sim.x + Math.sin(ang) * 2.2, THREE.MathUtils.lerp(2.3, CAM_H, k) + Math.sin(ang) * 2.4, pz - Math.cos(ang) * r);
       this.camera.position.copy(from);
-      const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(sim.x, 1.5, pz), new THREE.Vector3(this.camX * 0.45, CAM_LOOK_Y, pz + CAM_AHEAD), k);
+      const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(sim.x, 1.5, pz), new THREE.Vector3(this.camX * 0.8, CAM_LOOK_Y, pz + CAM_AHEAD), k);
       this.camera.lookAt(look);
     }
-    const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.45 + (sim.boardActive ? 3 : 0);
+    const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.25 + (sim.boardActive ? 2 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
       this.camera.updateProjectionMatrix();
@@ -742,7 +746,7 @@ export class WorldView {
       // the guardian looms beside the path (never between the camera and the runner); the patrol flanks you
       const solo = this.pursuers.length === 1;
       const side = sim.x > 0.5 ? -1 : 1;
-      p.root.position.set(sim.x + (solo ? side * 1.9 : i ? 1.0 : -1.0), 0, sim.z - this.chaserDist - (solo ? 0.6 : i * 0.9));
+      p.root.position.set(sim.x + (solo ? side * 2.2 : i ? 1.0 : -1.0), 0, sim.z - this.chaserDist - (solo ? 0.6 : i * 0.9));
       p.root.visible = this.chaserDist < 13;
     });
   }

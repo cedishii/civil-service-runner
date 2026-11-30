@@ -11,9 +11,9 @@ import { carvedStone } from "./temple-scenery";
  * glowing glyphs, fallen trees, bamboo gates, collapsed temple walls, stacked pillar drums.
  *
  * Every design matches the simulation's hitbox (OBSTACLE_BOUNDS) so what you see is what you hit:
- * - jump ("low"):  solid from the ground to ~0.95 m, never above 1.05 m,
- * - slide ("high"): a clear opening below 1.1 m and solid mass from there to at least 2.6 m,
- * - block ("wall"): 2.9–3.3 m tall and the full lane wide, any length along the lane.
+ * - jump ("low"):  solid from the ground to ~1.2 m (designed at 0.95 m, stretched ×1.25),
+ * - slide ("high"): a clear opening below 1.05 m and tall, heavy mass above it up to ~3.6-4 m,
+ * - block ("wall"): 4-4.5 m tall (designed at 3-3.3 m, stretched ×1.35) and the full lane wide.
  * Each design is built once per area, variant and length, merged into a few meshes and shared.
  */
 
@@ -264,7 +264,9 @@ function cityLow(p: Parts, v: number, section: string) {
       box(p, solid("#e8e2d6"), 0.09, 1.0, 0.09, x, 0.48, -0.18, 0.32);
       box(p, solid("#e8e2d6"), 0.09, 1.0, 0.09, x, 0.48, 0.18, -0.32);
     }
-    for (const y of [0.34, 0.62, 0.88]) box(p, stripes("#ff6a1a", "#fbf6ec", true), W, 0.2, 0.06, 0, y, -0.2);
+    for (const y of [0.2, 0.42, 0.65, 0.88]) box(p, stripes("#ff6a1a", "#fbf6ec", true), W, 0.2, 0.06, 0, y, -0.2);
+    box(p, solid("#2a2a2e", 0.3), W - 0.1, 0.5, 0.04, 0, 0.3, -0.16); // backing panel
+    for (const x of [-0.92, 0.92]) box(p, solid("#8a7a5a"), 0.4, 0.16, 0.5, x, 0.08, 0); // sandbags
     box(p, glow("#ffb020", 2.2), 0.18, 0.12, 0.14, 0.72, 1.0, -0.2);
   }
 }
@@ -286,12 +288,15 @@ function cityHigh(p: Parts, v: number, section: string) {
     for (const y of [1.15, 2.55]) for (const z of [-0.35, 0.35]) cyl(p, tube, 0.05, W, 0, y, z, "x", 6);
     box(p, solid("#a8743a"), W + 0.1, 0.1, 0.85, 0, 2.62, 0);
     box(p, graffiti(7 + section.length), W - 0.1, 1.32, 0.03, 0, 1.87, -0.38);
+    box(p, solid("#b07a40"), W - 0.1, 1.32, 0.03, 0, 1.87, 0.38); // boards behind
+    for (const z of [-0.2, 0, 0.2]) box(p, solid("#a8743a"), W + 0.1, 0.06, 0.18, 0, 2.72, z);
     box(p, solid("#e8e2d6"), 0.32, 0.36, 0.32, -0.5, 2.85, 0); // paint bucket
     box(p, solid("#3f6bd8"), 0.26, 0.3, 0.26, 0.55, 2.82, 0.1);
   } else {
     // a neon sign hung across the lane on two black poles
     for (const x of [-0.98, 0.98]) cyl(p, solid("#1a1a22", 0.6, 0.4), 0.07, 3.0, x, 1.5, 0, "y", 8);
-    box(p, solid("#14121f", 0.3, 0.5), W - 0.1, 1.3, 0.18, 0, 1.85, 0);
+    box(p, solid("#14121f", 0.3, 0.5), W - 0.1, 1.3, 0.5, 0, 1.85, 0.1);
+    box(p, solid("#2b2838", 0.5, 0.4), W, 0.12, 0.6, 0, 2.56, 0.1);
     const pink = glow("#ff3fa4", 2.6);
     const cyan = glow("#38e8ff", 2.6);
     box(p, pink, W - 0.12, 0.06, 0.06, 0, 2.48, -0.1);
@@ -387,6 +392,7 @@ function relicHigh(p: Parts, v: number, section: string, rnd: () => number) {
     rock(p, m, 0.75, 1.3, 0.9, 0.95, 0.05, rnd);
     cyl(p, bark(), 0.48, W + 0.6, 0, 1.64, 0, "x", 14).rotation.y = 0.08;
     cyl(p, bark(), 0.2, 1.6, 0.2, 2.35, 0.1, "x", 8).rotation.z = Math.PI / 2 - 0.25;
+    cyl(p, bark(), 0.32, W + 0.3, 0, 2.45, -0.15, "x", 12).rotation.y = -0.1;
     for (let k = 0; k < 5; k++) box(p, flat("#4f7a2e"), 0.05, 0.25 + rnd() * 0.2, 0.05, -0.7 + k * 0.35, 1.2 + rnd() * 0.1, -0.4);
     const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.45, 7, 5), flat("#4d7a34"));
     leaves.scale.set(1.3, 0.7, 1);
@@ -434,7 +440,7 @@ function relicWall(p: Parts, v: number, L: number, section: string, rnd: () => n
 }
 
 const cache = new Map<string, THREE.Group>();
-function cached(key: string, build: (parts: Parts) => void): THREE.Group {
+function cached(key: string, build: (parts: Parts) => void, stretch?: (y: number) => number): THREE.Group {
   let proto = cache.get(key);
   if (!proto) {
     const parts: Parts = [];
@@ -442,11 +448,27 @@ function cached(key: string, build: (parts: Parts) => void): THREE.Group {
     const g = new THREE.Group();
     for (const o of parts) g.add(o);
     proto = new THREE.Group();
-    for (const m of bake([g])) proto.add(m);
+    for (const m of bake([g])) {
+      if (stretch) {
+        // make it taller after baking: every vertex height goes through the stretch
+        const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) pos.setY(i, stretch(pos.getY(i)));
+        pos.needsUpdate = true;
+        m.geometry.computeBoundingBox();
+        m.geometry.computeBoundingSphere();
+      }
+      proto.add(m);
+    }
     cache.set(key, proto);
   }
   return proto.clone(true);
 }
+/** jumps ×1.25, slides keep their opening and grow upward ×1.55 above it, blocks ×1.35 */
+const STRETCH = {
+  low: (y: number) => y * 1.25,
+  high: (y: number) => (y <= 1.05 ? y : 1.05 + (y - 1.05) * 1.55),
+  wall: (y: number) => y * 1.35,
+};
 
 /** A lane-wide obstacle for the area; `variant` picks among that area's designs. */
 export function buildBarricade(section: string, kind: "low" | "high" | "wall", len = 0, variant = 0): THREE.Group {
@@ -462,7 +484,7 @@ export function buildBarricade(section: string, kind: "low" | "high" | "wall", l
     } else if (kind === "low") relicLow(parts, v, section, rnd);
     else if (kind === "high") relicHigh(parts, v, section, rnd);
     else relicWall(parts, v, L, section, rnd);
-  });
+  }, STRETCH[kind]);
 }
 
 /**

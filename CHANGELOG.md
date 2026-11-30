@@ -2,6 +2,15 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-02
+
+### Fixed
+- **Faceted track and floating obstacles:** the curve is applied per vertex, and the ground, track and long walls had too few vertices along their length. So the track looked like a ring of flat facets (an octagon), and finely built obstacles sat on the true curve above those straight chords, looking like they floated. Long meshes are now subdivided into pieces of about 2.5 m, so everything follows one smooth bend.
+
+### Changed
+- **Camera:** a telephoto chase view, low behind the runner with a narrow lens, centred on the lane. The runner sits small near the bottom, obstacles and trains loom, and the world visibly bends away at the horizon.
+- **Taller obstacles, hitboxes to match:** jumps about 1.2 m (the jump peaks at 2.3 m), slides tower to 3.6-4 m over the same opening, blocks 4-4.5 m. The sparser designs (construction barriers, scaffolding, neon signs, fallen trees) are filled in so they read heavier.
+
 ## [0.10.0] - 2026-12-02
 
 ### Added

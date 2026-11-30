@@ -19,7 +19,18 @@ test("the gate question stays up until its gate, with time to read", async ({ pa
     if (!s.encounters.some((e: any) => !e.resolved)) s.nextEncounterZ = s.track.cursor;
   }, 50));
   const panel = page.locator(".gate-panel");
-  await panel.waitFor({ timeout: 120_000 });
+  // checkpoints and doors can come first: answer their cards until a gate shows up
+  for (let i = 0; i < 240 && !(await panel.isVisible()); i++) {
+    const card = page.locator(".qcard");
+    if (await card.isVisible()) {
+      const choice = card.locator("button.choice").first();
+      if (await choice.isVisible()) await choice.click({ force: true });
+      else await card.getByRole("button", { name: "I don't know" }).click({ force: true }).catch(() => {});
+      await card.getByRole("button", { name: "Continue" }).click({ force: true }).catch(() => {});
+    }
+    await page.waitForTimeout(500);
+  }
+  await panel.waitFor({ timeout: 10_000 });
   const shownAt = Date.now();
   mkdirSync("test-results/art", { recursive: true });
   await page.waitForTimeout(1500);
