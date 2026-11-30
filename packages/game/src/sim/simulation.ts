@@ -485,6 +485,12 @@ export class RunSimulation {
         // small debris (cones, rocks, bushes): trip over it, lose speed, the pursuer closes in
         if (dz > 0.5 || Math.abs(laneX(e.lane) - this.x) > 0.9 || pBottom > 0.5 || this.invulnT > 0 || this.boardT > 0) continue;
         e.collected = true;
+        if (this.shield) {
+          // a shield takes the knock instead
+          this.shield = false;
+          this.emit({ type: "shieldUsed", reason: "crash" });
+          continue;
+        }
         this.stumbleT = STUMBLE_SEC;
         this.emit({ type: "stumble" });
         if (this.chaserStumble()) return;
@@ -537,6 +543,13 @@ export class RunSimulation {
    * they're close gets you caught. Wrong answers bring them close but can never catch you.
    */
   private chaserStumble(fromAnswer = false): boolean {
+    if (this.chaser > 0 && !fromAnswer && this.shield) {
+      // a shield saves you from being caught (and is used up)
+      this.shield = false;
+      this.emit({ type: "shieldUsed", reason: "crash" });
+      this.chaser = 1;
+      return false;
+    }
     if (this.chaser > 0 && !fromAnswer) {
       this.state = "crashed";
       this.emit({ type: "caught" });

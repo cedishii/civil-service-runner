@@ -1,4 +1,9 @@
+import { useEffect, useState } from "react";
 import type { RunResult } from "@app/contracts";
+import { characterPortrait } from "@app/game";
+import { characterModel } from "../lib/catalog";
+import { CurrencyBar, Progress, SheetTitle } from "../components/GameUI";
+import { GameIcon } from "../components/GameIcon";
 import { correctAnswerText } from "@app/questions";
 import { RichText } from "../components/RichText";
 import { store, useStore } from "../lib/store";
@@ -24,77 +29,83 @@ export function Results({ result, perf, onAgain, onMistakes, onHome }: { result:
     .filter((d): d is Date => !!d)
     .sort((a, b) => a.getTime() - b.getTime())[0];
 
+  const best = Math.max(profile.bestDistance, result.distanceM);
+  const newBest = result.distanceM >= profile.bestDistance && result.distanceM > 0;
   return (
-    <div className="app">
-      <div className="screen results">
-        <h1>Run complete</h1>
-        <div className="card">
-          <div className="muted small">Knowledge</div>
-          {events.length ? (
-            <>
-              <div className="big">
-                {correct}/{events.length} correct
-              </div>
-              <div className="bar" style={{ margin: "8px 0" }}>
-                <span style={{ width: `${(correct / events.length) * 100}%` }} />
-              </div>
-              {[...byTopic.values()].map((t) => (
-                <div key={t.label} className="row spread small">
-                  <span>{t.label}</span>
-                  <span>
-                    {t.ok}/{t.n}
-                  </span>
-                </div>
-              ))}
-              {nextDue && <p className="muted small">Next review: {formatDue(nextDue)}</p>}
-            </>
-          ) : (
-            <p className="muted">No questions this run. Run further to reach your first gate (about 150 m).</p>
-          )}
+    <div className="gx-sheet">
+      <CurrencyBar />
+      <SheetTitle sub={newBest ? "New best distance!" : `Best ${best.toLocaleString()} m`}>Run complete</SheetTitle>
+      <div className="gx-split">
+        <RunnerPortrait />
+        <div>
+          <div className="gx-stat"><div>Distance</div><div>{result.distanceM.toLocaleString()} m</div></div>
+          <div className="gx-stat"><div>Coins</div><div>{result.quills.toLocaleString()} <GameIcon name="coin" size={30} /></div></div>
+          <Progress value={result.distanceM} max={Math.max(1, best)} label={newBest ? "Best!" : `${result.distanceM.toLocaleString()}/${best.toLocaleString()} m`} />
         </div>
+      </div>
 
-        {mistakes.length > 0 && (
+      <div className="gx-panel">
+        <h2>Knowledge</h2>
+        {events.length ? (
           <>
-            <h2>Review your mistakes</h2>
-            {mistakes.map((q, i) => (
-              <div key={`${q.id}-${i}`} className="card light">
-                <RichText text={q.prompt} />
-                <p style={{ margin: "6px 0" }}>
-                  <strong>Answer:</strong> <RichText text={correctAnswerText(q)} className="inline" />
-                </p>
-                {q.explanation && <RichText className="small" text={q.explanation} />}
+            <div style={{ font: "900 1.6em var(--font-display)" }}>{correct}/{events.length} correct</div>
+            <Progress value={correct} max={events.length} />
+            {[...byTopic.values()].map((t) => (
+              <div key={t.label} className="row spread small" style={{ marginTop: 4 }}>
+                <span>{t.label}</span>
+                <span>{t.ok}/{t.n}</span>
               </div>
             ))}
+            {nextDue && <p className="small" style={{ opacity: 0.75 }}>Next review: {formatDue(nextDue)}</p>}
           </>
+        ) : (
+          <p className="small">No questions this run. Run further to reach your first gate (about 150 m).</p>
         )}
+      </div>
 
-        <div className="card">
-          <div className="muted small">Run</div>
-          <div className="row spread" style={{ marginTop: 6 }}>
-            <span className="big">{result.distanceM} m</span>
-            <span style={{ color: "var(--brass-500)", fontWeight: 800 }}>🪙 {result.quills}</span>
-          </div>
-          <div className="muted small">
-            Score {result.score} · Best {profile.bestDistance} m {result.distanceM >= profile.bestDistance && result.distanceM > 0 ? "· New best!" : ""}
-            {result.guardiansDefeated > 0 && ` · ${result.guardiansDefeated} guardian${result.guardiansDefeated > 1 ? "s" : ""} defeated`}
-          </div>
-          {perf && <div className="muted small">{perf}</div>}
+      {mistakes.length > 0 && (
+        <div className="gx-panel">
+          <h2>Review your mistakes</h2>
+          {mistakes.map((q, i) => (
+            <div key={`${q.id}-${i}`} style={{ padding: "8px 0", borderTop: i ? "2px dashed #c9d4ff" : undefined }}>
+              <RichText text={q.prompt} />
+              <p style={{ margin: "6px 0" }}>
+                <strong>Answer:</strong> <RichText text={correctAnswerText(q)} className="inline" />
+              </p>
+              {q.explanation && <RichText className="small" text={q.explanation} />}
+            </div>
+          ))}
         </div>
+      )}
 
-        <button className="btn primary block" onClick={onAgain}>
-          Run again
-        </button>
-        {mistakes.length > 0 && (
-          <button className="btn teal block" style={{ marginTop: 8 }} onClick={onMistakes}>
-            Practice mistakes
-          </button>
-        )}
-        <button className="btn ghost block" style={{ marginTop: 8 }} onClick={onHome}>
-          Home
-        </button>
+      <div className="gx-panel small">
+        Score {result.score.toLocaleString()}
+        {result.guardiansDefeated > 0 && ` · ${result.guardiansDefeated} guardian${result.guardiansDefeated > 1 ? "s" : ""} defeated`}
+        {perf && <div style={{ opacity: 0.7 }}>{perf}</div>}
+      </div>
+
+      <div className="gx-actions">
+        <button className="gx-blue" aria-label="Home" onClick={onHome}><GameIcon name="home" size={38} /></button>
+        {mistakes.length > 0 && <button className="gx-blue" onClick={onMistakes}>Practice mistakes</button>}
+        <button className="gx-buy" onClick={onAgain}>Run again</button>
       </div>
     </div>
   );
+}
+
+/** The equipped runner, standing proud next to the score. */
+function RunnerPortrait() {
+  const profile = useStore((s) => s.profile);
+  const [src, setSrc] = useState<string | null>(null);
+  const model = characterModel(profile.equipped);
+  useEffect(() => {
+    let live = true;
+    void characterPortrait(`${import.meta.env.BASE_URL}assets/characters/${model}.glb`).then((u) => live && setSrc(u));
+    return () => {
+      live = false;
+    };
+  }, [model]);
+  return <div style={{ display: "grid", placeItems: "center", minHeight: 220, background: "radial-gradient(ellipse at 50% 92%, #8ea2ee66 0 30%, transparent 32%)" }}>{src && <img src={src} alt="Your runner" style={{ height: 230 }} />}</div>;
 }
 
 export function formatDue(d: Date): string {

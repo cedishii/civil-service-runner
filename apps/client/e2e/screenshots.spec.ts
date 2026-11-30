@@ -90,11 +90,18 @@ test("capture screenshots", async ({ page }) => {
   await page.waitForTimeout(800);
   await shot(page, "09-shop-characters");
   await page.getByRole("tab", { name: "Boards" }).click();
-  await page.locator(".card", { hasText: "Ink Skimmer" }).click();
+  await page.getByRole("button", { name: "Ink Skimmer" }).click();
   await page.waitForTimeout(800);
   await shot(page, "10-shop-boards");
   await page.getByRole("tab", { name: "Upgrades" }).click();
   await shot(page, "11-shop-upgrades");
+  await page.getByRole("tab", { name: "Boosts" }).click();
+  await shot(page, "11b-shop-boosts");
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: /unlocked/ }).click();
+  await page.waitForTimeout(500);
+  await shot(page, "11c-achievements");
+  await page.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Reviewers" }).click();
   await page.getByText("Civil Service Exam (community set)").click();

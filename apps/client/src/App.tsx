@@ -18,6 +18,7 @@ const MockExam = lazy(() => import("./screens/MockExam").then((m) => ({ default:
 const StudyPlanScreen = lazy(() => import("./screens/StudyPlan").then((m) => ({ default: m.StudyPlanScreen })));
 const Assistant = lazy(() => import("./screens/Assistant").then((m) => ({ default: m.Assistant })));
 const Shop = lazy(() => import("./screens/Shop").then((m) => ({ default: m.Shop })));
+const Achievements = lazy(() => import("./screens/Achievements").then((m) => ({ default: m.Achievements })));
 
 export type Tab = "home" | "play" | "reviewers" | "progress" | "profile";
 export type Route =
@@ -30,7 +31,8 @@ export type Route =
   | { name: "import"; reviewerId: string }
   | { name: "plan"; reviewerId: string }
   | { name: "assistant"; reviewerId: string }
-  | { name: "shop" };
+  | { name: "shop" }
+  | { name: "achievements" };
 
 export type Nav = (r: Route) => void;
 
@@ -108,6 +110,11 @@ export function App() {
 
   const loading = <div className="screen"><p className="muted">Loading…</p></div>;
   switch (route.name) {
+    // game sheets fill the screen, with their own tabs and close button
+    case "shop":
+      return <Suspense fallback={loading}><Shop onBack={() => nav({ name: "tab", tab: "profile" })} /></Suspense>;
+    case "achievements":
+      return <Suspense fallback={loading}><Achievements onBack={() => nav({ name: "tab", tab: "profile" })} onShop={() => nav({ name: "shop" })} /></Suspense>;
     case "run":
       return <Suspense fallback={loading}><RunFlow reviewerId={route.reviewerId} nav={nav} use={route.use} mode={route.mode ?? "city"} /></Suspense>;
     case "practice":
@@ -116,7 +123,7 @@ export function App() {
       return <Suspense fallback={loading}><MockExam reviewerId={route.reviewerId} blueprint={route.blueprint} onExit={() => nav({ name: "tab", tab: "play" })} /></Suspense>;
   }
 
-  const activeTab: Tab = route.name === "tab" ? route.tab : route.name === "reviewer" || route.name === "question" || route.name === "import" || route.name === "plan" || route.name === "assistant" ? "reviewers" : route.name === "shop" ? "profile" : "home";
+  const activeTab: Tab = route.name === "tab" ? route.tab : route.name === "reviewer" || route.name === "question" || route.name === "import" || route.name === "plan" || route.name === "assistant" ? "reviewers" : "home";
 
   return (
     <div className="app">
@@ -131,7 +138,6 @@ export function App() {
       {route.name === "import" && <ImportFlow reviewerId={route.reviewerId} nav={nav} />}
       {route.name === "plan" && <StudyPlanScreen reviewerId={route.reviewerId} nav={nav} />}
       {route.name === "assistant" && <Assistant reviewerId={route.reviewerId} nav={nav} />}
-      {route.name === "shop" && <Shop onBack={() => nav({ name: "tab", tab: "profile" })} />}
       </Suspense>
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (

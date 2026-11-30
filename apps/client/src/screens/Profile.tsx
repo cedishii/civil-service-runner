@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Nav } from "../App";
 import { APP_DISPLAY_NAME, APP_VERSION } from "../config";
-import { ACHIEVEMENTS } from "../lib/achievements";
+import { ACHIEVEMENTS, toClaim } from "../lib/achievements";
+import { GameIcon } from "../components/GameIcon";
 import { level } from "../lib/derived";
 import { store, useStore, type Settings } from "../lib/store";
 import { MRPH_ATTRIBUTION } from "@app/content-meta";
@@ -44,17 +45,16 @@ export function Profile({ nav }: { nav: Nav }) {
       </div>
 
       <h2>Achievements</h2>
-      <div className="card">
-        {ACHIEVEMENTS.map((a) => (
-          <div key={a.id} className="row spread" style={{ padding: "6px 0", opacity: profile.achievements[a.id] ? 1 : 0.5 }}>
-            <div>
-              <strong>{profile.achievements[a.id] ? "★" : "☆"} {a.title}</strong>
-              <div className="muted small">{a.description} · {a.track}</div>
-            </div>
-            <span className="small" style={{ color: "var(--brass-500)" }}>+{a.reward} 🪙</span>
-          </div>
-        ))}
-      </div>
+      <button className="card row spread" style={{ width: "100%", textAlign: "left", cursor: "pointer" }} onClick={() => nav({ name: "achievements" })}>
+        <span className="row" style={{ gap: 10 }}>
+          <GameIcon name="trophy" size={44} />
+          <span>
+            <strong>{ACHIEVEMENTS.filter((a) => profile.achievements[a.id]).length} of {ACHIEVEMENTS.length} unlocked</strong>
+            <span className="muted small" style={{ display: "block" }}>{toClaim() > 0 ? `${toClaim()} reward${toClaim() > 1 ? "s" : ""} to claim!` : "See your goals and rewards"}</span>
+          </span>
+        </span>
+        <span className="btn small primary">{toClaim() > 0 ? "Claim" : "Open"}</span>
+      </button>
 
       <h2>Game settings</h2>
       <div className="card stack">

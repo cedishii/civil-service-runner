@@ -2,6 +2,16 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-02
+
+### Changed
+- **Game-style menu sheets for the shop, achievements and results:** a currency bar on top, bright panels with bold outlined titles, icon tiles on sunburst backgrounds, chunky green price buttons, segmented level bars, progress pills with counts, and tabs along the bottom with a big round close button.
+  - **Shop:** a large preview of the selected character or board with one clear Buy / Equip button, a grid with a selection ring and Owned/On tags, upgrade cards with level segments showing the seconds, boosts with how many you have, and trails and worlds under More.
+  - **Achievements:** their own sheet with Running and Studying tabs. Each card shows a medallion, the goal with its number highlighted, a progress bar ("640/1,000"), the reward, and a Claim award button once it's earned (rewards are now claimed rather than paid silently). Tabs show how many rewards are waiting.
+  - **Results:** your runner standing next to Distance and Coins panels, a bar toward your best, the knowledge report and mistakes in clean panels, and Home / Practice mistakes / Run again along the bottom.
+- New hand-drawn icons: magnet, double coins, shield, rocket, trophy, medal, runner, star, brain, lock, close.
+- **Shields** now also absorb a trip over debris and save you from being caught by the pursuer (the shield is used up).
+
 ## [0.11.0] - 2026-12-02
 
 ### Fixed

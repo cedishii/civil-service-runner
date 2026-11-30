@@ -82,6 +82,8 @@ export interface Profile {
   upgrades: { magnet: number; double: number };
   consumables: { boardRides: number; headStart: number; scoreBooster: number };
   achievements: Record<string, string>; // id -> unlocked ISO date
+  /** id -> when its reward was claimed. Missing on older profiles, whose rewards were paid on unlock. */
+  claimed?: Record<string, string>;
   lastReviewerId?: string;
 }
 
@@ -149,6 +151,7 @@ const DEFAULT_PROFILE: Profile = {
   upgrades: { magnet: 0, double: 0 },
   consumables: { boardRides: 3, headStart: 0, scoreBooster: 0 },
   achievements: {},
+  claimed: {},
 };
 
 export interface State {

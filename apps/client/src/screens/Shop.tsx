@@ -2,20 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { characterPortrait, mountCharacterPreview } from "@app/game";
 import { CATALOG, CONSUMABLES, characterModel, UPGRADES, UPGRADE_COSTS, cosmeticsFor, upgradeSeconds, type CatalogItem, type ConsumableId, type ItemKind, type UpgradeId } from "../lib/catalog";
 import { store, useStore } from "../lib/store";
+import { CurrencyBar, PriceButton, Segments, SheetTabs, SheetTitle, TileCard } from "../components/GameUI";
+import type { IconName } from "../components/GameIcon";
 
-type Tab = "character" | "board" | "upgrades" | "items" | "trail" | "environment";
+type Tab = "character" | "board" | "upgrades" | "boosts" | "collections";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "character", label: "Characters" },
+  { id: "character", label: "Runners" },
   { id: "board", label: "Boards" },
   { id: "upgrades", label: "Upgrades" },
-  { id: "items", label: "Items" },
-  { id: "trail", label: "Trails" },
-  { id: "environment", label: "Worlds" },
+  { id: "boosts", label: "Boosts" },
+  { id: "collections", label: "More" },
 ];
+const UPGRADE_ICON: Record<UpgradeId, IconName> = { magnet: "magnet", double: "double" };
+const BOOST_ICON: Record<ConsumableId, IconName> = { boardRides: "board", headStart: "shield", scoreBooster: "rocket" };
 
 /**
- * Runner-style shop: characters and outfits, boards with abilities, power-up upgrades and
- * consumables. Everything costs coins earned in play; nothing changes learning or scoring of answers.
+ * The shop as a game sheet: a big preview of the selected look with one clear action, a grid to
+ * pick from, upgrade cards with level bars, boosts, and tabs along the bottom. Everything costs coins
+ * earned in play; nothing changes questions, hints or mastery.
  */
 export function Shop({ onBack }: { onBack: () => void }) {
   const profile = useStore((s) => s.profile);
@@ -30,85 +34,115 @@ export function Shop({ onBack }: { onBack: () => void }) {
   const buy = (item: CatalogItem) => !owned.has(item.id) && pay(item.price, { inventory: [...profile.inventory, item.id], equipped: { ...profile.equipped, [item.kind]: item.id } });
   const equip = (item: CatalogItem) => void store.updateProfile({ equipped: { ...profile.equipped, [item.kind]: item.id } });
 
+  const kind: ItemKind | null = tab === "character" || tab === "board" ? tab : null;
+  const items = kind ? CATALOG.filter((c) => c.kind === kind) : [];
+  const selected = CATALOG.find((c) => c.id === focus && c.kind === kind) ?? CATALOG.find((c) => kind && c.id === profile.equipped[kind]) ?? items[0];
   // the preview shows the item being looked at, on top of what is equipped
-  const previewItem = CATALOG.find((c) => c.id === focus);
-  const look = { ...profile.equipped, ...(previewItem && (previewItem.kind === "character" || previewItem.kind === "board") ? { [previewItem.kind]: previewItem.id } : {}) };
+  const look = { ...profile.equipped, ...(selected && kind ? { [kind]: selected.id } : {}) };
   const cos = cosmeticsFor(look);
 
   return (
-    <div className="screen">
-      <div className="row spread">
-        <button className="btn ghost small" onClick={onBack}>← Back</button>
-        <span style={{ color: "var(--brass-500)", fontWeight: 800, fontSize: "1.2em" }}>🪙 {profile.quills}</span>
-      </div>
-      <h1 style={{ marginBottom: 8 }}>Shop</h1>
-      {(tab === "character" || tab === "board") && <Preview key={`${look.character}-${look.board}-${tab}`} model={characterModel(look)} board={tab === "board" ? cos.board : null} />}
-      <div className="row" role="tablist" style={{ gap: 6, overflowX: "auto", padding: "8px 0" }}>
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`btn small ${tab === t.id ? "primary" : "ghost"}`} style={{ whiteSpace: "nowrap" }} onClick={() => { setTab(t.id); setFocus(null); }}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <div className="gx-sheet">
+      <CurrencyBar />
+      <SheetTitle>Shop</SheetTitle>
 
-      {tab === "upgrades" &&
-        (Object.keys(UPGRADES) as UpgradeId[]).map((id) => {
-          const level = profile.upgrades[id];
-          const cost = UPGRADE_COSTS[level];
-          return (
-            <div key={id} className="card">
-              <div className="row spread">
-                <div>
-                  <strong>{UPGRADES[id].name}</strong>
-                  <div className="muted small">{UPGRADES[id].description} · lasts {upgradeSeconds(level)} s</div>
-                </div>
-                {cost === undefined ? <span className="chip ok">Max</span> : <button className="btn small primary" disabled={profile.quills < cost} onClick={() => pay(cost, { upgrades: { ...profile.upgrades, [id]: level + 1 } })}>{cost} 🪙</button>}
-              </div>
-              <div className="row" style={{ gap: 4, marginTop: 8 }} aria-label={`Level ${level} of 5`}>
-                {[0, 1, 2, 3, 4].map((i) => <span key={i} style={{ flex: 1, height: 8, borderRadius: 4, background: i < level ? "var(--teal-500)" : "var(--ink-600)" }} />)}
-              </div>
+      {kind && selected && (
+        <>
+          <div className="gx-hero">
+            <div className="gx-title" style={{ paddingBottom: 0 }}>
+              <div className="gx-card-title" style={{ fontSize: "1.6em", color: "#3a4fd6", textTransform: "none" }}>{selected.name}</div>
+              <div className="gx-sub" style={{ fontSize: "0.9em" }}>{selected.description}</div>
             </div>
-          );
-        })}
+            <Preview key={`${look.character}-${look.board}-${tab}`} model={characterModel(look)} board={tab === "board" ? cos.board : null} />
+          </div>
+          <ItemAction item={selected} equipped={profile.equipped[selected.kind] === selected.id} has={owned.has(selected.id)} coins={profile.quills} onBuy={() => void buy(selected)} onEquip={() => equip(selected)} />
+          <div className="gx-grid">
+            {items.map((item) => {
+              const isEquipped = profile.equipped[item.kind] === item.id;
+              const has = owned.has(item.id);
+              return (
+                <button key={item.id} className={`gx-item ${selected.id === item.id ? "sel" : ""}`} data-sfx="select" onClick={() => setFocus(item.id)} aria-label={item.name}>
+                  {item.model ? <Portrait model={item.model} swatch={item.swatch} /> : <BoardShape color={item.swatch} />}
+                  <span className="gx-name">{item.name}</span>
+                  <span className={`gx-tag ${isEquipped ? "eq" : has ? "own" : ""}`}>{isEquipped ? "On" : has ? "Owned" : item.price}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
-      {tab === "items" &&
-        (Object.keys(CONSUMABLES) as ConsumableId[]).map((id) => {
-          const c = CONSUMABLES[id];
-          return (
-            <div key={id} className="card row spread">
-              <div>
-                <strong>{c.name}</strong>
-                <div className="muted small">{c.description}</div>
-                <div className="small">You have {profile.consumables[id]}</div>
-              </div>
-              <button className="btn small primary" disabled={profile.quills < c.price} onClick={() => pay(c.price, { consumables: { ...profile.consumables, [id]: profile.consumables[id] + c.amount } })}>{c.price} 🪙</button>
-            </div>
-          );
-        })}
-
-      {(["character", "board", "trail", "environment"] as ItemKind[]).includes(tab as ItemKind) && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
-          {CATALOG.filter((c) => c.kind === tab).map((item) => {
-            const isEquipped = profile.equipped[item.kind] === item.id;
-            const has = owned.has(item.id);
+      {tab === "upgrades" && (
+        <>
+          <div className="gx-sub" style={{ textAlign: "center", padding: "0 20px" }}>Upgrades make your power-ups last longer, for good.</div>
+          {(Object.keys(UPGRADES) as UpgradeId[]).map((id) => {
+            const level = profile.upgrades[id];
+            const cost = UPGRADE_COSTS[level];
             return (
-              <div key={item.id} className="card" style={{ margin: 0, outline: focus === item.id ? "2px solid var(--brass-500)" : undefined, cursor: "pointer" }} onClick={() => setFocus(item.id)}>
-                {item.model ? <Portrait model={item.model} swatch={item.swatch} /> : <div style={{ height: 54, borderRadius: 12, background: item.swatch, border: "2px solid var(--ink-600)", marginBottom: 8, boxShadow: "inset 0 -6px 0 #0003" }} />}
-                <strong className="small">{item.name}</strong>
-                <div className="muted small" style={{ minHeight: 34 }}>{item.description}</div>
-                {isEquipped ? (
-                  <span className="chip ok">Equipped</span>
-                ) : has ? (
-                  <button className="btn small teal block" onClick={(e) => { e.stopPropagation(); equip(item); }}>Equip</button>
-                ) : (
-                  <button className="btn small primary block" data-sfx="buy" disabled={profile.quills < item.price} onClick={(e) => { e.stopPropagation(); void buy(item); }}>{item.price} 🪙</button>
-                )}
-              </div>
+              <TileCard key={id} icon={UPGRADE_ICON[id]} title={`${UPGRADES[id].name} upgrade`}>
+                <div className="gx-desc">{UPGRADES[id].description}</div>
+                <Segments level={level} max={5} value={`${upgradeSeconds(level)}s`} />
+                {cost === undefined ? <span className="gx-done">Maxed out</span> : <PriceButton price={cost} disabled={profile.quills < cost} onClick={() => void pay(cost, { upgrades: { ...profile.upgrades, [id]: level + 1 } })} />}
+              </TileCard>
             );
           })}
-        </div>
+        </>
       )}
-      <p className="muted small" style={{ marginTop: 12 }}>Earn coins by running, answering correctly and unlocking achievements. Shop items only change your run; they never change questions, hints or your mastery.</p>
+
+      {tab === "boosts" && (
+        <>
+          <div className="gx-sub" style={{ textAlign: "center", padding: "0 20px" }}>Boosts are used up when you run, so stock up.</div>
+          {(Object.keys(CONSUMABLES) as ConsumableId[]).map((id) => {
+            const c = CONSUMABLES[id];
+            return (
+              <TileCard key={id} icon={BOOST_ICON[id]} tone="gold" badge={profile.consumables[id]} title={c.name}>
+                <div className="gx-desc">{c.description}</div>
+                <PriceButton price={c.price} disabled={profile.quills < c.price} onClick={() => void pay(c.price, { consumables: { ...profile.consumables, [id]: profile.consumables[id] + c.amount } })} />
+              </TileCard>
+            );
+          })}
+        </>
+      )}
+
+      {tab === "collections" &&
+        (["trail", "environment"] as ItemKind[]).map((k) => (
+          <div key={k}>
+            <div className="gx-sub" style={{ textAlign: "center", marginTop: 10 }}>{k === "trail" ? "Trails" : "Worlds"}</div>
+            {CATALOG.filter((c) => c.kind === k).map((item) => {
+              const isEquipped = profile.equipped[item.kind] === item.id;
+              const has = owned.has(item.id);
+              return (
+                <TileCard key={item.id} icon={<div style={{ width: 60, height: 60, borderRadius: 14, background: item.swatch, border: "3px solid #fff" }} />} tone="mint" title={item.name} done={isEquipped}>
+                  <div className="gx-desc">{item.description}</div>
+                  <ItemAction item={item} equipped={isEquipped} has={has} coins={profile.quills} onBuy={() => void buy(item)} onEquip={() => equip(item)} compact />
+                </TileCard>
+              );
+            })}
+          </div>
+        ))}
+
+      <p className="gx-desc" style={{ textAlign: "center", padding: "8px 20px" }}>Earn coins by running, answering correctly and claiming achievements.</p>
+      <SheetTabs tabs={TABS} active={tab} onChange={(t) => { setTab(t); setFocus(null); }} onClose={onBack} />
+    </div>
+  );
+}
+
+function ItemAction({ item, equipped, has, coins, onBuy, onEquip, compact }: { item: CatalogItem; equipped: boolean; has: boolean; coins: number; onBuy: () => void; onEquip: () => void; compact?: boolean }) {
+  const cls = compact ? "" : " gx-action";
+  if (equipped) return <button className={`gx-buy${cls}`} disabled style={{ filter: "none", background: "linear-gradient(180deg,#ffd08a,#ff9a2e)", borderColor: "#a85a00" }}>Equipped</button>;
+  if (has) return <button className={`gx-buy${cls}`} data-sfx="select" onClick={onEquip}>Equip</button>;
+  return (
+    <div className={compact ? "" : "gx-action"} style={compact ? undefined : { display: "block" }}>
+      <PriceButton price={item.price} disabled={coins < item.price} onClick={onBuy} />
+    </div>
+  );
+}
+
+/** a board drawn as a board: a tilted deck with a stripe and a soft shadow */
+function BoardShape({ color }: { color: string }) {
+  return (
+    <div style={{ height: 100, display: "grid", placeItems: "center" }}>
+      <div style={{ width: 36, height: 84, borderRadius: 18, transform: "rotate(-24deg)", background: `linear-gradient(90deg, transparent 42%, #ffffff66 42% 58%, transparent 58%), ${color}`, border: "3px solid #1a2350", boxShadow: "6px 8px 0 #1a235033, inset 0 4px 0 #fff6" }} />
     </div>
   );
 }
@@ -120,7 +154,7 @@ function Preview({ model, board }: { model: string; board: string | null | undef
   // remounted by the parent's key when the look changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => (ref.current ? mountCharacterPreview(ref.current, modelUrl(model), board) : undefined), []);
-  return <canvas ref={ref} style={{ width: "100%", height: 230, display: "block", borderRadius: 20, background: "radial-gradient(circle at 50% 38%, #4d5a9a, #1b2140 70%)", boxShadow: "inset 0 -10px 30px #0006" }} aria-label="Character preview" />;
+  return <canvas ref={ref} style={{ width: "100%", height: 250, display: "block" }} aria-label="Character preview" />;
 }
 
 function Portrait({ model, swatch }: { model: string; swatch: string }) {
@@ -133,8 +167,8 @@ function Portrait({ model, swatch }: { model: string; swatch: string }) {
     };
   }, [model]);
   return (
-    <div style={{ height: 96, borderRadius: 14, marginBottom: 8, background: `radial-gradient(circle at 50% 70%, ${swatch}, #1b2140 75%)`, display: "grid", placeItems: "center", overflow: "hidden" }}>
-      {src && <img src={src} alt="" style={{ height: 104, marginTop: 8 }} />}
+    <div style={{ width: 92, height: 100, borderRadius: 18, background: `radial-gradient(circle at 50% 75%, ${swatch}88, transparent 70%)`, display: "grid", placeItems: "end center", overflow: "hidden" }}>
+      {src && <img src={src} alt="" style={{ height: 104 }} />}
     </div>
   );
 }

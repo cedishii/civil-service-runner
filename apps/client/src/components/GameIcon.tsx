@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 // Hand-drawn game icons (inline SVG): chunky shapes, thick dark outlines, warm fills and a
 // highlight, so the interface reads like part of the game rather than generic emoji.
 
-export type IconName = "home" | "book" | "scroll" | "chart" | "shop" | "target" | "cards" | "play" | "profile" | "coin" | "board" | "flame" | "chest" | "map" | "arrow-left" | "arrow-right";
+export type IconName = "home" | "book" | "scroll" | "chart" | "shop" | "target" | "cards" | "play" | "profile" | "coin" | "board" | "flame" | "chest" | "map" | "arrow-left" | "arrow-right" | "magnet" | "double" | "shield" | "rocket" | "trophy" | "runner" | "star" | "lock" | "close" | "brain" | "medal";
 
 const O = "#231a33"; // outline
 const S = { stroke: O, strokeWidth: 3, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
@@ -139,6 +139,83 @@ const ICONS: Record<IconName, ReactElement> = {
   "arrow-right": (
     <g {...S}>
       <path d="M18 8 L36 24 L18 40 Z" fill="#ffcf5c" />
+    </g>
+  ),
+  magnet: (
+    <g {...S}>
+      <path d="M12 10 L12 26 A12 12 0 0 0 36 26 L36 10 L28 10 L28 26 A4 4 0 0 1 20 26 L20 10 Z" fill="#e5484d" />
+      <rect x="12" y="10" width="8" height="6" fill="#e8ecf5" strokeWidth={2.5} />
+      <rect x="28" y="10" width="8" height="6" fill="#e8ecf5" strokeWidth={2.5} />
+      <path d="M15 30 Q16 34 20 36" fill="none" stroke="#ffffff99" strokeWidth={2} />
+    </g>
+  ),
+  double: (
+    <g {...S}>
+      <path d="M24 5 L29 17 L42 18 L32 27 L35 40 L24 33 L13 40 L16 27 L6 18 L19 17 Z" fill="#ffd23f" />
+      <text x="24" y="29" textAnchor="middle" fontSize="13" fontWeight="900" fill="#7a3a00" stroke="none" fontFamily="sans-serif">2x</text>
+    </g>
+  ),
+  shield: (
+    <g {...S}>
+      <path d="M24 6 L39 11 L39 23 Q39 35 24 42 Q9 35 9 23 L9 11 Z" fill="#46e0c8" />
+      <path d="M24 12 L33 15 L33 23 Q33 30 24 35 Z" fill="#ffffff66" stroke="none" />
+    </g>
+  ),
+  rocket: (
+    <g {...S}>
+      <path d="M24 5 Q34 14 32 30 L16 30 Q14 14 24 5 Z" fill="#ff8a5c" />
+      <circle cx="24" cy="18" r="4" fill="#9fe6ff" strokeWidth={2.5} />
+      <path d="M16 24 L9 32 L16 32 Z M32 24 L39 32 L32 32 Z" fill="#7c6cf2" />
+      <path d="M19 31 L24 43 L29 31 Z" fill="#ffd23f" />
+    </g>
+  ),
+  trophy: (
+    <g {...S}>
+      <path d="M14 8 H34 V18 Q34 28 24 29 Q14 28 14 18 Z" fill="#ffd23f" />
+      <path d="M14 11 H8 Q8 20 15 21 M34 11 H40 Q40 20 33 21" fill="none" />
+      <rect x="21" y="29" width="6" height="6" fill="#e8a02e" />
+      <rect x="15" y="35" width="18" height="6" rx="2" fill="#8a5a33" />
+    </g>
+  ),
+  runner: (
+    <g {...S}>
+      <circle cx="29" cy="9" r="4.5" fill="#ffcf9a" />
+      <path d="M27 15 L20 27 L27 31 L24 42 M20 27 L12 31 M26 18 L35 22 M25 17 L15 18" fill="none" strokeWidth={4.5} stroke="#3fa7d6" />
+      <path d="M27 15 L20 27 L27 31 L24 42 M20 27 L12 31 M26 18 L35 22 M25 17 L15 18" fill="none" />
+    </g>
+  ),
+  star: (
+    <g {...S}>
+      <path d="M24 5 L29 17 L42 18 L32 27 L35 40 L24 33 L13 40 L16 27 L6 18 L19 17 Z" fill="#ffd23f" />
+      <path d="M24 11 L27 18" fill="none" stroke="#fff8" strokeWidth={2} />
+    </g>
+  ),
+  lock: (
+    <g {...S}>
+      <path d="M16 22 V16 A8 8 0 0 1 32 16 V22" fill="none" strokeWidth={4} stroke="#8d949e" />
+      <path d="M16 22 V16 A8 8 0 0 1 32 16 V22" fill="none" />
+      <rect x="11" y="22" width="26" height="19" rx="4" fill="#ffd23f" />
+      <circle cx="24" cy="31" r="3" fill={O} />
+    </g>
+  ),
+  close: (
+    <g {...S}>
+      <circle cx="24" cy="24" r="18" fill="#e5484d" />
+      <path d="M17 17 L31 31 M31 17 L17 31" fill="none" stroke="#fff" strokeWidth={5} />
+      <path d="M12 18 Q16 10 26 8" fill="none" stroke="#ffffff77" strokeWidth={2.5} />
+    </g>
+  ),
+  brain: (
+    <g {...S}>
+      <path d="M24 10 Q14 6 10 14 Q5 18 9 25 Q6 33 14 36 Q18 42 24 38 Q30 42 34 36 Q42 33 39 25 Q43 18 38 14 Q34 6 24 10 Z" fill="#ff9ec7" />
+      <path d="M24 10 V38 M16 18 Q20 20 18 25 M32 18 Q28 20 30 25" fill="none" strokeWidth={2.2} />
+    </g>
+  ),
+  medal: (
+    <g {...S}>
+      <path d="M16 4 L22 18 L26 18 L32 4 Z" fill="#3fa7d6" />
+      <circle cx="24" cy="30" r="12" fill="#ffd23f" />
+      <path d="M24 23 L26 28 L31 28 L27 31 L28 36 L24 33 L20 36 L21 31 L17 28 L22 28 Z" fill="#e8a02e" strokeWidth={1.5} />
     </g>
   ),
 };
