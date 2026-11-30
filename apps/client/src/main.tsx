@@ -24,4 +24,4 @@ if ("serviceWorker" in navigator && !native && import.meta.env.PROD) {
 }
 
 // test hook: lets the audio QA render the built-in scores offline
-if (localStorage.getItem("e2e-hooks") === "1") void import("./lib/music").then((m) => ((window as unknown as { __music: typeof m }).__music = m));
+if (localStorage.getItem("e2e-hooks") === "1") void import("./lib/orchestra").then((m) => ((window as unknown as { __music: typeof m }).__music = m));

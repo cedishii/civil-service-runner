@@ -49,7 +49,8 @@ export function paceAt(distance: number): number {
   return Math.max(0.85, 1 - Math.max(0, distance - 300) / 1700 * 0.15);
 }
 
-export const GATE_PROMPT_DISTANCE = 70;
+/** the question appears this far before its gate (the stretch before it is kept clear) */
+export const GATE_PROMPT_DISTANCE = 95;
 export const MIN_TIME_SCALE = 0.15;
 export const MAX_GATE_TIME_SCALE = 0.6;
 export const STUMBLE_SEC = 1.5;

@@ -11,7 +11,7 @@ for (const mode of ["city", "temple"] as const) {
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.getByRole("button", { name: "Start run" }).click();
     await page.locator(".intro").waitFor({ timeout: 60_000 });
-    await expect(page.locator(".intro-title")).toHaveText(mode === "temple" ? "Ruins Run" : "Sky Town Dash");
+    await expect(page.locator(".intro-title")).toHaveText(mode === "temple" ? "The Lost Relic" : "Neon City Run");
     if (process.env.ART_QA_DIR) await page.screenshot({ path: `${process.env.ART_QA_DIR}/count-${mode}-banner.jpg`, type: "jpeg", quality: 85 });
     // try to move during the countdown
     for (const k of ["ArrowLeft", "ArrowUp", "ArrowRight"]) await page.keyboard.press(k);

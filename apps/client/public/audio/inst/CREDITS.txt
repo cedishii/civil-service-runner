@@ -1,0 +1,6 @@
+Soundtrack: original compositions arranged live in the game (apps/client/src/lib/orchestra.ts),
+played on instrument samples from the FluidR3_GM soundfont by Frank Wen, licensed under Creative
+Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/), as packaged by
+midi-js-soundfonts (https://github.com/gleitz/midi-js-soundfonts). Samples: public/audio/inst/.
+
+Jingles (game over, victory, GO) and sound effects: Kenney (kenney.nl), CC0.

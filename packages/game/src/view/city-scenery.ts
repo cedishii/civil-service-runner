@@ -214,7 +214,7 @@ const bulbMats = new Map<string, THREE.MeshStandardMaterial>();
  * A steel gantry over the street every 20 m with cables strung to the next one and little coloured
  * lantern lights hanging from them: frames the view and sells depth and speed.
  */
-function gantries(ctx: Ctx, height = 7.2) {
+function gantries(ctx: Ctx, height = 9.4) { // well above the chase camera (6.9 m, more in a jump)
   gantryMat ??= new THREE.MeshStandardMaterial({ color: "#1f1d26", roughness: 0.6, metalness: 0.4 });
   const half = 5.0;
   for (const z of [0, 20]) {
@@ -241,7 +241,7 @@ function gantries(ctx: Ctx, height = 7.2) {
       const pts: THREE.Vector3[] = [];
       for (let i = 0; i <= 16; i++) {
         const t = i / 16;
-        pts.push(new THREE.Vector3(x, height - 0.45 - Math.sin(t * Math.PI) * 1.4, z0 + (z1 - z0) * t));
+        pts.push(new THREE.Vector3(x, height - 0.45 - Math.sin(t * Math.PI) * 0.9, z0 + (z1 - z0) * t)); // lowest point stays above the camera
       }
       cables.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
       for (let i = 3; i < 16; i += 4) {
@@ -268,7 +268,7 @@ function gantries(ctx: Ctx, height = 7.2) {
 const BUNTING = ["#e5484d", "#ffd23f", "#3fa7d6", "#59cd90", "#ffffff", "#f78c40"];
 let buntingMat: THREE.MeshStandardMaterial | null = null;
 /** A string of little triangular flags across the street, swaying in the breeze. */
-function bunting(ctx: Ctx, z: number, y = 6.6, half = 5.6) {
+function bunting(ctx: Ctx, z: number, y = 8.8, half = 5.6) { // strung above the chase camera
   const pos: number[] = [];
   const col: number[] = [];
   const c = new THREE.Color();
@@ -330,8 +330,8 @@ export function buildCityTile(lib: AssetLibrary, section: string, variant: numbe
   if (section === "docks") {
     docks(ctx, variant);
     laneTracks(ctx);
-    if (variant % 2 === 0) gantries(ctx, 6.8);
-    else bunting(ctx, 18, 6.2);
+    if (variant % 2 === 0) gantries(ctx, 9.0);
+    else bunting(ctx, 18, 8.6);
   } else if (section === "ramparts") {
     ramparts(ctx, variant);
     laneTracks(ctx);
@@ -342,7 +342,7 @@ export function buildCityTile(lib: AssetLibrary, section: string, variant: numbe
     if (variant % 3 !== 2) gantries(ctx);
     else {
       bunting(ctx, 10);
-      if (quality !== "low") bunting(ctx, 30, 7.2);
+      if (quality !== "low") bunting(ctx, 30, 9.2);
     }
     if (quality !== "low" && variant % 2 === 1) landmark(ctx, variant % 4 === 1 ? 1 : -1, 20);
     if (kind === "gate") gateway(ctx);

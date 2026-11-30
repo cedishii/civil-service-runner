@@ -127,8 +127,22 @@ export function timeAllowance(q: Question, choices: Choice[] = q.choices ?? []):
   return Math.round(t * 10) / 10;
 }
 
-const GATE_MAX_SECONDS = 9;
-const GATE_CHOICE_WORDS = 6;
+const GATE_MAX_SECONDS = 15;
+const GATE_CHOICE_WORDS = 8;
+const GATE_PROMPT_WORDS = 40;
+
+/**
+ * Seconds a runner gets for an answer gate, from real reading and reaction times rather than a
+ * fixed short window: ~170 words a minute for the question (0.35 s a word), a little faster for the
+ * short choices, a second per choice to compare them, then 2.5 s to decide and steer into the lane.
+ * Never under 6 s; harder and math questions get more.
+ */
+export function gateAllowance(q: Question, choices: Choice[]): number {
+  let t = 2.5 + words(q.prompt) * 0.35 + choices.reduce((n, c) => n + words(c.text), 0) * 0.3 + choices.length * 1.0;
+  if (q.difficulty >= 4) t *= 1.25;
+  if (hasLatex(q.prompt) || choices.some((c) => hasLatex(c.text))) t *= 1.5;
+  return Math.round(Math.max(6, t) * 10) / 10;
+}
 
 /**
  * Choices for an answer gate: true/false as is, MCQ reduced to the key plus two distractors
@@ -137,7 +151,7 @@ const GATE_CHOICE_WORDS = 6;
 export function gateChoices(q: Question, random: () => number = Math.random): Choice[] | null {
   if (!q.choices || (q.type !== "mcq_single" && q.type !== "true_false")) return null;
   if (q.choices.some((c) => words(c.text) > GATE_CHOICE_WORDS || hasLatex(c.text))) return null;
-  if (/\$\$/.test(q.prompt) || words(q.prompt) > 28) return null;
+  if (/\$\$/.test(q.prompt) || words(q.prompt) > GATE_PROMPT_WORDS) return null;
   const keyId = q.answer.choiceIds?.[0];
   const key = q.choices.find((c) => c.id === keyId);
   if (!key) return null;
@@ -151,8 +165,7 @@ export function gateChoices(q: Question, random: () => number = Math.random): Ch
   // "all/none of the above" makes no sense once choices are dropped
   if (q.choices.length > 3 && /all of the above|none of the above/i.test(key.text)) return null;
   shuffle(picked, random);
-  const t = timeAllowance(q, picked);
-  return t !== null && t <= GATE_MAX_SECONDS ? picked : null;
+  return gateAllowance(q, picked) <= GATE_MAX_SECONDS ? picked : null;
 }
 
 function shuffle<T>(arr: T[], random: () => number): T[] {
@@ -187,7 +200,7 @@ export function toGameQuestion(
     // keep "all/none of the above" last
     choices.sort((a, b) => Number(/of the above/i.test(a.text)) - Number(/of the above/i.test(b.text)));
   }
-  const allowance = opts.gate ? timeAllowance(q, choices) : null;
+  const allowance = opts.gate ? gateAllowance(q, choices) : null;
   return {
     id: q.id,
     type: q.type,

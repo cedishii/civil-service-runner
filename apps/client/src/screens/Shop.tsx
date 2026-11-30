@@ -101,7 +101,7 @@ export function Shop({ onBack }: { onBack: () => void }) {
                 ) : has ? (
                   <button className="btn small teal block" onClick={(e) => { e.stopPropagation(); equip(item); }}>Equip</button>
                 ) : (
-                  <button className="btn small primary block" disabled={profile.quills < item.price} onClick={(e) => { e.stopPropagation(); void buy(item); }}>{item.price} 🪙</button>
+                  <button className="btn small primary block" data-sfx="buy" disabled={profile.quills < item.price} onClick={(e) => { e.stopPropagation(); void buy(item); }}>{item.price} 🪙</button>
                 )}
               </div>
             );

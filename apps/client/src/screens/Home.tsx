@@ -10,7 +10,7 @@ import { audio } from "../lib/audio";
 import { GameIcon } from "../components/GameIcon";
 
 type Mode = "city" | "temple";
-const MODE_NAME: Record<Mode, string> = { city: "Sky Town Dash", temple: "Ruins Run" };
+const MODE_NAME: Record<Mode, string> = { city: "Neon City Run", temple: "The Lost Relic" };
 const modelUrl = (model: string) => `${import.meta.env.BASE_URL}assets/characters/${model}.glb`;
 
 /** Starts loading the lobby world during the splash so the home screen appears complete. */
@@ -233,8 +233,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const MODES: { id: Mode; title: string; area: string; blurb: string; emblem: string }[] = [
-  { id: "city", title: "Sky Town Dash", area: "Market · Skyship Docks · Castle Ramparts", blurb: "Three lanes, long trains and barricades. Dodge, jump and slide through the floating town.", emblem: "🏰" },
-  { id: "temple", title: "Ruins Run", area: "Jungle · Temple Halls · Cliffside Falls", blurb: "Turn at the corners or fall. Escape the raiders through ancient ruins.", emblem: "🗿" },
+  { id: "city", title: "Neon City Run", area: "Neon Market · Rail Yards · Rooftop Line", blurb: "A street runner with the security patrol on your tail. Dodge trains, vault barriers and slide under roadworks through the neon rail district.", emblem: "🌃" },
+  { id: "temple", title: "The Lost Relic", area: "Jungle Causeway · Relic Halls · Cliffside Falls", blurb: "You took the relic and its stone guardian woke. Turn at the corners or fall, and don't stumble twice.", emblem: "🗿" },
 ];
 
 /** Choose the game mode before a run starts. */
@@ -247,7 +247,7 @@ function ModePicker({ current, best, onPick, onClose }: { current: Mode; best: n
           <button className="mode-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         {MODES.map((m) => (
-          <button key={m.id} className={`mode-pick ${m.id} ${m.id === current ? "last" : ""}`} onClick={() => onPick(m.id)} aria-label={`Play ${m.title}`}>
+          <button key={m.id} data-sfx="select" className={`mode-pick ${m.id} ${m.id === current ? "last" : ""}`} onClick={() => onPick(m.id)} aria-label={`Play ${m.title}`}>
             <span className="mode-pick-emblem">{m.emblem}</span>
             <span className="mode-pick-body">
               <span className="mode-pick-title">{m.title}</span>

@@ -11,8 +11,8 @@ test("temple mode: pick the mode, turn at corners, finish the run", async ({ pag
   await page.getByText("Daily goal").waitFor();
   await page.evaluate(() => (window as any).__store.updateSettings({ quality: "low" }));
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("radio", { name: /Ruins Run/ }).click();
-  await expect(page.getByRole("radio", { name: /Ruins Run/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("radio", { name: /The Lost Relic/ }).click();
+  await expect(page.getByRole("radio", { name: /The Lost Relic/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Start run" }).click();
   await page.locator("canvas").waitFor({ timeout: 60_000 });
   // a bot that turns at every corner and keeps a shield up

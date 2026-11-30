@@ -2,6 +2,21 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-02
+
+### Added
+- **Two mode identities:** "Neon City Run" (a street runner escaping a security patrol through a neon rail district at dusk) and "The Lost Relic" (an explorer fleeing the stone guardian of a stolen relic). Names, story lines, pursuers, areas, obstacles and music follow each theme.
+- **Stumble and recover:** small debris (cones, trash, a toppled sign; rocks, bushes, small stumps) trips you instead of ending the run: a lurch forward, slower speed and sluggish steering for 1.5 s, a camera jolt and sound, then you recover. The pursuer closes in; trip again while they're close and you're caught. Works in both modes (the city patrol now chases too).
+- **Obstacle library:** several distinct designs per mode, sized to the hitboxes. City: jersey barriers, tire barriers, construction barriers, roadwork gantries, scaffolding, neon signs, shipping containers, graffiti hoardings, tire walls. Ruins: fallen logs, pillar rubble, boulders, carved lintels with glowing glyphs, fallen trees, bamboo gates, collapsed temple walls, pillar drums. The old tree stumps are gone.
+- **A new soundtrack:** original compositions per mode played on recorded instrument samples (piano, trumpet, trombones, brass section, horns, strings, guitars, bass, taiko, timpani), arranged live in six levels that build with the run: theme, groove, brass call-and-response, fast repeated-note piano with runs, brass on the theme with key lifts and a tempo push, and a breakdown-and-rebuild beyond 2 km.
+- **Sound checklist completed:** lane switch, trick whoosh, stumble and recovery, caught, pause and resume, hide/show question, mode select, purchases.
+
+### Changed
+- **Question selection rebuilt:** a persistent shuffled deck shared by both modes and kept across restarts. Every question is served once per pass in an order that's never the same; questions you got wrong come up a little more often; the deck reshuffles without replaying what you just saw. Statistically tested over hundreds of simulated runs.
+- **More time to answer:** gate time now comes from reading and reaction time (7-15 s, median 11.9 s on the bundled bank, up from a 9 s cap), the whole approach is kept clear, and the question panel stays up until its gate (hide it if you like) with a bar showing how much of the approach is left. Twice as many questions can appear on gates (329 of 680, up from 168).
+- **Camera and proportions:** a slightly smaller runner and a camera pulled back and up, so obstacles read taller and more of the track is visible.
+- **Corner run-ups** in the ruins are always busy up to the clear 22 m before the turn.
+
 ## [0.8.0] - 2026-12-01
 
 ### Added

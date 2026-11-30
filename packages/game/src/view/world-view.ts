@@ -9,6 +9,7 @@ import { buildCloud, buildIsland } from "./scenery";
 import { buildCorner, buildTempleTile } from "./temple-scenery";
 import { buildCityTile } from "./city-scenery";
 import { buildObstacle } from "./obstacles";
+import { buildDebris } from "./barricades";
 import { buildTrain } from "./trains";
 import { Birds, animateLive, animateShared } from "./living";
 import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type Palette, type TileKind } from "./sections";
@@ -19,10 +20,10 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 const SLOTS = 5;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
-const CHAR_SCALE = 2.75;
+const CHAR_SCALE = 2.5; // a touch smaller so obstacles read taller and more of the track shows
 // chase camera framing (after the reference: high, steep, the track fills the screen)
-const CAM_H = 6.4;
-const CAM_BACK = 6.4;
+const CAM_H = 6.9;
+const CAM_BACK = 7.1;
 const CAM_LOOK_Y = 0.6;
 const CAM_AHEAD = 8.5;
 
@@ -191,20 +192,49 @@ export class WorldView {
       this.clouds.push({ mesh: c, speed: 0.5 + rng.next() });
     }
 
-    // the runner
+    // the pursuers: a security patrol in the city (two officers with torches), an awakened stone
+    // guardian in the ruins (one hulking statue with glowing eyes). They close in when you stumble.
+    const tint = (p: CharacterRig, color: string, emissive: string, k = 1) =>
+      p.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = (m.material as THREE.MeshStandardMaterial).clone();
+        mat.color.set(color);
+        mat.emissive.set(emissive);
+        mat.emissiveIntensity = k;
+        mat.roughness = 0.9;
+        m.material = mat;
+      });
+    const headOf = (p: CharacterRig) => {
+      let h: THREE.Object3D | null = null;
+      p.root.traverse((o) => (o.name === "head" ? (h ??= o) : null));
+      return h as THREE.Object3D | null;
+    };
     if (mode === "temple") {
+      const p = lib.character("knight");
+      p.root.scale.setScalar(CHAR_SCALE * 1.35);
+      tint(p, "#8e8a7e", "#0a1412");
+      const head = headOf(p);
+      if (head) {
+        const eye = new THREE.MeshBasicMaterial({ color: "#5ff0dc" });
+        for (const x of [-0.07, 0.07]) {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), eye);
+          e.position.set(x, 0.12, 0.17);
+          head.add(e);
+        }
+      }
+      p.actions["sprint"]?.play();
+      this.scene.add(p.root);
+      this.pursuers.push(p);
+    } else {
       for (let i = 0; i < 2; i++) {
-        const p = lib.character("raider");
-        p.root.scale.setScalar(CHAR_SCALE * 1.1);
-        // war-paint tint so the raiders never look like the player
-        p.root.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          const mat = (m.material as THREE.MeshStandardMaterial).clone();
-          mat.color.set(i ? "#c9644a" : "#b8553f");
-          mat.emissive.set("#3a0d05");
-          m.material = mat;
-        });
+        const p = lib.character("worker");
+        p.root.scale.setScalar(CHAR_SCALE * 1.02);
+        tint(p, i ? "#2a3a66" : "#22305a", "#05070f");
+        const torch = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 10, 1, true), new THREE.MeshBasicMaterial({ color: "#fff3b0", transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+        torch.rotation.x = -Math.PI / 2 - 0.25;
+        torch.position.set(i ? -0.25 : 0.25, 0.55, 0.9);
+        p.root.add(torch);
         p.actions["sprint"]?.play();
         this.scene.add(p.root);
         this.pursuers.push(p);
@@ -273,6 +303,13 @@ export class WorldView {
         this.play("die", 0.08, true);
         this.dust.emit(at, new THREE.Color(0.85, 0.75, 0.6), 30, { speed: 4, up: 1, size: 0.9, life: 0.9, gravity: 2 });
         break;
+      case "stumble":
+        // tripped over debris: a lurch forward, a jolt of the camera and a puff of dust
+        this.stumbleStart = this.time;
+        this.shake = 0.32;
+        this.camDip = 1;
+        this.dust.emit(new THREE.Vector3(this.sim.x, 0.15, this.sim.z + 0.5), new THREE.Color(0.8, 0.7, 0.55), 18, { speed: 3, up: 1.2, size: 0.6, life: 0.6, gravity: 2 });
+        break;
       case "sideswipe":
       case "shieldUsed":
         this.shake = 0.3;
@@ -290,6 +327,7 @@ export class WorldView {
         } else {
           const r = Math.random();
           this.jumpTrick = r < 0.48 ? "none" : r < 0.72 ? "flip" : r < 0.88 ? "spin" : "roll";
+          if (this.jumpTrick !== "none") this.onTrick?.();
         }
         break;
       case "land":
@@ -300,6 +338,7 @@ export class WorldView {
       case "slide":
         this.slideStart = this.time;
         { const r = Math.random(); this.slideTrick = this.sim.boardActive ? "none" : r < 0.5 ? "none" : r < 0.82 ? "barrel" : "roll"; }
+        if (this.slideTrick !== "none") this.onTrick?.();
         this.dust.emit(new THREE.Vector3(this.sim.x, 0.1, this.sim.z + 0.4), new THREE.Color(0.9, 0.82, 0.66), 14, { speed: 3, up: 0.5, size: 0.7, life: 0.45, gravity: 1 });
         break;
       case "turn":
@@ -462,7 +501,7 @@ export class WorldView {
     const sprint = this.rig.actions["sprint"];
     if (sprint) sprint.timeScale = sim.state === "running" ? Math.min(1.45, 0.85 + sim.speed / 40) : 1;
     this.rig.mixer.update(sim.state === "running" || sim.state === "crashed" ? dt : dt * 0.6);
-    this.rig.pose(this.rideOffsets(dt));
+    this.rig.pose(this.poseOffsets(dt));
 
     // landing squash and dust
     if (this.wasJumping && !sim.jumping && sim.state === "running") {
@@ -488,6 +527,14 @@ export class WorldView {
     root.rotation.set(-this.slideBlend * 0.55 + airTilt, -this.lean * 0.9, this.lean);
     root.scale.set(CHAR_SCALE * (1 + sq * 0.6 - stretch * 0.4), CHAR_SCALE * (1 - sq + stretch), CHAR_SCALE * (1 + sq * 0.6 - stretch * 0.4));
     this.applyTricks(root, sim);
+    // stumble: pitch forward and dip, arms thrown out, then recover over ~0.8 s
+    const st = (this.time - this.stumbleStart) / 0.8;
+    if (st >= 0 && st < 1) {
+      const k = Math.sin(st * Math.PI) * (1 - st * 0.4);
+      root.rotation.x += 0.55 * k;
+      root.position.y -= 0.18 * k;
+      root.position.z -= 0.15 * k;
+    }
     if (sim.sliding && Math.random() < 0.6) this.dust.emit(new THREE.Vector3(sim.x + (Math.random() - 0.5) * 0.6, 0.08, sim.z - 0.2), new THREE.Color(0.88, 0.8, 0.64), 1, { speed: 1.2, up: 0.3, size: 0.5, life: 0.35, gravity: 0.5 });
     if (this.board) {
       this.board.visible = sim.boardActive && (sim.boardT > 3 || Math.floor(this.time * 8) % 2 === 0);
@@ -566,6 +613,21 @@ export class WorldView {
     };
   }
   private rideBlend = 0;
+  /** called when the runner starts a flip, spin or roll (the game plays a whoosh) */
+  onTrick?: () => void;
+  private stumbleStart = -10;
+  /** riding stance plus the stumble's flailing arms, layered on the clip */
+  private poseOffsets(dt: number): PoseOffsets | undefined {
+    const ride = this.rideOffsets(dt);
+    const st = (this.time - this.stumbleStart) / 0.8;
+    if (st < 0 || st >= 1) return ride;
+    const k = Math.sin(st * Math.PI);
+    const o: PoseOffsets = { ...(ride ?? {}) };
+    o["arm-left"] = { x: -1.3 * k, z: 0.6 * k };
+    o["arm-right"] = { x: -1.1 * k, z: -0.7 * k };
+    o.torso = { x: 0.35 * k };
+    return o;
+  }
 
   private prevY = 0;
   private falling = false;
@@ -671,12 +733,16 @@ export class WorldView {
     this.pivot.rotation.y = this.worldYaw;
     this.world.position.set(-sim.x, 0, -sim.z);
     // pursuers close in after a stumble, then fall back
-    const target = sim.state === "crashed" ? 1.2 : sim.chaser > 0 ? 2.1 + (1 - sim.chaser) * 3.5 : 14;
+    // right on your heels (in frame) just after a stumble, dropping back as you recover
+    const target = sim.state === "crashed" ? 1.0 : sim.chaser > 0 ? 1.2 + (1 - sim.chaser) * 3.4 : 14;
     this.chaserDist = THREE.MathUtils.damp(this.chaserDist, target, 2.5, dt);
     this.pursuers.forEach((p, i) => {
       p.mixer.update(dt * (0.8 + sim.speed / 22));
       p.pose();
-      p.root.position.set(sim.x + (i ? 1.0 : -1.0), 0, sim.z - this.chaserDist - i * 0.9);
+      // the guardian looms beside the path (never between the camera and the runner); the patrol flanks you
+      const solo = this.pursuers.length === 1;
+      const side = sim.x > 0.5 ? -1 : 1;
+      p.root.position.set(sim.x + (solo ? side * 1.9 : i ? 1.0 : -1.0), 0, sim.z - this.chaserDist - (solo ? 0.6 : i * 0.9));
       p.root.visible = this.chaserDist < 13;
     });
   }
@@ -689,6 +755,11 @@ export class WorldView {
       g.position.set(laneX(e.lane), 0, e.z);
       g.traverse((o) => o.userData.anim && this.liveEntities.add(o));
       g.userData.dispose = () => g.traverse((o) => this.liveEntities.delete(o));
+      return g;
+    }
+    if (e.kind === "minor") {
+      const g = buildDebris(sectionAtZ(this.mode, e.z).id, e.id);
+      g.position.set(laneX(e.lane), 0, e.z);
       return g;
     }
     if (e.kind === "low" || e.kind === "high" || e.kind === "wall" || e.kind === "cart") {

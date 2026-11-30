@@ -52,7 +52,7 @@ function autopilot(sim: RunSimulation) {
   // obstacles overlapping [from, to] metres ahead in a lane (trains count over their whole length)
   const blockers = (lane: number, from: number, to: number) =>
     sim.entities.filter((e) => {
-      if (e.lane !== lane || !["low", "high", "wall", "cart", "train"].includes(e.kind)) return false;
+      if (e.lane !== lane || !["low", "high", "wall", "cart", "train", "minor"].includes(e.kind) || e.collected) return false;
       const h = halfDepth(e);
       return e.z + h - sim.z > from && e.z - h - sim.z < to;
     });
@@ -60,7 +60,7 @@ function autopilot(sim: RunSimulation) {
   const near = blockers(sim.lane, 0, v * 1.1 + 6).sort((a, b) => a.z - halfDepth(a) - (b.z - halfDepth(b)))[0];
   if (!near) return;
   const d = near.z - halfDepth(near) - sim.z;
-  if (near.kind === "low") {
+  if (near.kind === "low" || near.kind === "minor") {
     if (!busy && d < 0.35 * v + 0.6) sim.input("jump");
     return;
   }
@@ -69,7 +69,7 @@ function autopilot(sim: RunSimulation) {
     return;
   }
   // wall/cart/train: head for the nearest lane that stays clear, stepping through a lane only if it is clear for now
-  const clearFor = (l: number, to: number) => blockers(l, -2, to).every((e) => e.kind === "low" || e.kind === "high");
+  const clearFor = (l: number, to: number) => blockers(l, -2, to).every((e) => e.kind === "low" || e.kind === "high" || e.kind === "minor");
   // don't swerve into a jump/slide obstacle that's too close to react to
   const roomy = (l: number) => blockers(l, -1, 0.3 * v + 1).length === 0;
   const open = [0, 1, 2].filter((l) => l !== sim.lane && clearFor(l, Math.max(d + 6, 8)));
@@ -128,6 +128,22 @@ describe("track templates", () => {
       }
       console.log(mode, "worst gap", worst.toFixed(2), "s, mean", (total / count).toFixed(2), "s", where);
       expect(worst, mode).toBeLessThan(mode === "temple" ? 2.6 : 2.1); // corners keep a clear 22 m approach
+    }
+  });
+  it("minor debris trips you (no crash); a second trip while the pursuer is close gets you caught", () => {
+    for (const mode of ["city", "temple"] as const) {
+      const sim = new RunSimulation({ seed: "trip", provider: noQuestions, encounterSpacing: null, mode });
+      sim.entities = [{ id: 1, kind: "minor", lane: 1, z: 3 }];
+      const events: string[] = [];
+      sim.on((e) => events.push(e.type));
+      for (let i = 0; i < 30; i++) sim.tick();
+      expect(sim.state, mode).toBe("running");
+      expect(events).toContain("stumble");
+      expect(sim.chaser).toBeGreaterThan(0);
+      sim.entities = [{ id: 2, kind: "minor", lane: 1, z: sim.z + 3 }];
+      for (let i = 0; i < 40; i++) sim.tick();
+      expect(events).toContain("caught");
+      expect(sim.state).toBe("crashed");
     }
   });
   it("town runs get trains and tighter spacing as they go; ruins runs never get trains", () => {
@@ -463,8 +479,9 @@ describe("temple mode", () => {
       sim.entities = [];
       sim.input("left");
       sim.entities = [{ id: Math.random(), kind: "wall", lane: 0, z: sim.z + 0.4 }];
-      sim.tick();
-      sim.tick();
+      // steering is sluggish while stumbling, so the second clip can take a few more frames
+      const before = events.length;
+      for (let i = 0; i < 6 && events.length === before; i++) sim.tick();
       sim.entities = [];
     };
     clip();

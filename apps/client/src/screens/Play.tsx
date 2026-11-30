@@ -35,16 +35,16 @@ export function Play({ nav }: { nav: Nav }) {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>▶ Runner</h2>
         <div className="mode-picker" role="radiogroup" aria-label="Game mode">
-          <button role="radio" aria-checked={mode === "city"} className={`mode-card city ${mode === "city" ? "on" : ""}`} onClick={() => pickMode("city")}>
-            <span className="mode-title">Sky Town Dash</span>
-            <span className="mode-sub">3 lanes · carts · market stalls</span>
+          <button role="radio" data-sfx="select" aria-checked={mode === "city"} className={`mode-card city ${mode === "city" ? "on" : ""}`} onClick={() => pickMode("city")}>
+            <span className="mode-title">Neon City Run</span>
+            <span className="mode-sub">3 lanes · trains · escape the patrol</span>
           </button>
-          <button role="radio" aria-checked={mode === "temple"} className={`mode-card temple ${mode === "temple" ? "on" : ""}`} onClick={() => pickMode("temple")}>
-            <span className="mode-title">Ruins Run</span>
-            <span className="mode-sub">turn at corners · escape the raiders</span>
+          <button role="radio" data-sfx="select" aria-checked={mode === "temple"} className={`mode-card temple ${mode === "temple" ? "on" : ""}`} onClick={() => pickMode("temple")}>
+            <span className="mode-title">The Lost Relic</span>
+            <span className="mode-sub">turn at corners · escape the guardian</span>
           </button>
         </div>
-        <p className="muted small">{mode === "city" ? "Dodge across three lanes through the floating town." : "Swipe left or right at corners to turn, or you'll fall. Stumble twice and the raiders catch you."} Wrong answers never end your run.</p>
+        <p className="muted small">{mode === "city" ? "Dodge across three lanes through the neon rail district. Trip on debris twice in a row and the patrol catches you." : "Swipe left or right at corners to turn, or you'll fall. Stumble twice and the guardian catches you."} Wrong answers never end your run.</p>
         {(profile.consumables.headStart > 0 || profile.consumables.scoreBooster > 0) && (
           <div className="small" style={{ margin: "8px 0" }}>
             {profile.consumables.headStart > 0 && (

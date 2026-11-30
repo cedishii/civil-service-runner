@@ -158,6 +158,7 @@ export function Profile({ nav }: { nav: Nav }) {
         <p>{APP_DISPLAY_NAME} {APP_VERSION} (working name). © 2026 Cedrick Kaneko. All rights reserved.</p>
         <p className="muted">{MRPH_ATTRIBUTION}</p>
         <p className="muted">Math rendering by KaTeX (MIT). Scheduling by ts-fsrs (MIT). 3D by three.js (MIT). PDF reading by PDF.js (Apache-2.0). DOCX reading by mammoth (BSD-2). OCR by Tesseract.js (Apache-2.0).</p>
+        <p className="muted">Soundtrack composed for this game, played on instrument samples from the FluidR3_GM soundfont by Frank Wen (CC BY 3.0, via midi-js-soundfonts). 3D models, sound effects and jingles by Kenney (CC0).</p>
       </div>
     </div>
   );

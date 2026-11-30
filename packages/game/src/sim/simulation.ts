@@ -76,6 +76,8 @@ export type SimEvent =
   | { type: "turn"; dir: "left" | "right" }
   | { type: "fell" }
   | { type: "chaserClose" }
+  | { type: "stumble" }
+  | { type: "laneChange" }
   | { type: "caught" }
   | { type: "boardStart"; ability: BoardAbility }
   | { type: "boardEnd"; reason: "time" | "crash" }
@@ -373,7 +375,8 @@ export class RunSimulation {
 
     // lane interpolation
     if (this.laneT < 1) {
-      this.laneT = Math.min(1, this.laneT + dt / LANE_CHANGE_SEC);
+      // while stumbling the runner steers sluggishly
+      this.laneT = Math.min(1, this.laneT + dt / (LANE_CHANGE_SEC * (this.stumbleT > 0 ? 1.5 : 1)));
       const t = easeOut(this.laneT);
       this.x = this.laneFromX + (laneX(this.lane) - this.laneFromX) * t;
     } else this.x = laneX(this.lane);
@@ -395,13 +398,15 @@ export class RunSimulation {
 
     // forward motion
     const steady = this.boardT > 0 && this.loadout.board?.ability === "steady";
-    this.speed = speedAt(this.z) * (this.stumbleT > 0 && !steady ? STUMBLE_SPEED_FACTOR : 1);
+    // a stumble drops you to STUMBLE_SPEED_FACTOR, then you recover smoothly back to full speed
+    const trip = this.stumbleT > 0 && !steady ? STUMBLE_SPEED_FACTOR + (1 - STUMBLE_SPEED_FACTOR) * Math.pow(1 - this.stumbleT / STUMBLE_SEC, 2) : 1;
+    this.speed = speedAt(this.z) * trip;
     this.z += this.speed * dt;
     // carts only start rolling when close, so they stay inside their own chunk
     for (const e of this.entities) if (e.vz && e.z - halfDepth(e) - this.z < CART_WAKE_DISTANCE + (e.kind === "train" ? 15 : 0)) e.z += e.vz * dt;
 
+    this.chaser = Math.max(0, this.chaser - dt / CHASER_SEC);
     if (this.mode === "temple") {
-      this.chaser = Math.max(0, this.chaser - dt / CHASER_SEC);
       for (const j of this.junctions) {
         if (j.resolved || this.z < j.z) continue;
         j.resolved = true;
@@ -431,6 +436,7 @@ export class RunSimulation {
         this.laneFromX = this.x;
         this.lane = target;
         this.laneT = 0;
+        this.emit({ type: "laneChange" });
         return true;
       }
       case "jump":
@@ -475,6 +481,15 @@ export class RunSimulation {
         if (dz < 0.9 + reach && laneOk && yOk) this.collect(e);
         continue;
       }
+      if (e.kind === "minor") {
+        // small debris (cones, rocks, bushes): trip over it, lose speed, the pursuer closes in
+        if (dz > 0.5 || Math.abs(laneX(e.lane) - this.x) > 0.9 || pBottom > 0.5 || this.invulnT > 0 || this.boardT > 0) continue;
+        e.collected = true;
+        this.stumbleT = STUMBLE_SEC;
+        this.emit({ type: "stumble" });
+        if (this.chaserStumble()) return;
+        continue;
+      }
       if (!isObstacle(e.kind)) continue;
       const kind = e.kind as ObstacleKind;
       if (dz > halfDepth(e) + PLAYER_HALF_DEPTH) continue;
@@ -517,9 +532,12 @@ export class RunSimulation {
   }
 
   /** Temple mode: returns true when the pursuers catch the runner. */
-  private chaserStumble(): boolean {
-    if (this.mode !== "temple") return false;
-    if (this.chaser > 0) {
+  /**
+   * A stumble lets the pursuer (security patrol / temple guardian) close in; a second stumble while
+   * they're close gets you caught. Wrong answers bring them close but can never catch you.
+   */
+  private chaserStumble(fromAnswer = false): boolean {
+    if (this.chaser > 0 && !fromAnswer) {
       this.state = "crashed";
       this.emit({ type: "caught" });
       this.emit({ type: "crash" });
@@ -561,7 +579,7 @@ export class RunSimulation {
     } else {
       this.multiplier = 1;
       this.stumbleT = kind === "gate" || kind === "gauntlet" ? STUMBLE_SEC : 0;
-      if (this.stumbleT > 0) this.chaserStumble();
+      if (this.stumbleT > 0) this.chaserStumble(true);
     }
   }
 
@@ -640,11 +658,12 @@ export class RunSimulation {
       if (this.mode === "temple" && this.track.cursor >= this.nextJunctionZ) {
         // corners sit on a 40 m boundary with a clear run-up and run-out
         let pad = (JUNCTION_ALIGN - (this.track.cursor % JUNCTION_ALIGN)) % JUNCTION_ALIGN;
-        if (pad < 24) pad += JUNCTION_ALIGN;
+        if (pad < 32) pad += JUNCTION_ALIGN; // room for at least one jump/slide row before the clear approach
         // keep the run-up busy with jumps and slides (no lane blockers, so the turn stays readable);
         // only the last 22 m before the corner are clear
         const runUp = this.track.cursor;
-        for (let dz = 8, i = 0; dz < pad - 22; dz += 17, i++) {
+        // rows are laid back from the corner, so the last one always sits exactly 22 m before it
+        for (let dz = pad - 22, i = 0; dz >= 6; dz -= 17, i++) {
           const z = runUp + dz;
           const kind = (i + Math.floor(z / 7)) % 2 ? "high" : "low";
           const skip = this.rng.int(-1, 2); // sometimes one lane is left open
@@ -682,10 +701,11 @@ export class RunSimulation {
 
     if (kind === "gate" || kind === "gauntlet") {
       const count = kind === "gauntlet" ? this.rng.int(3, 5) : 1;
-      const start = this.track.calm(40 + count * 70);
+      // the whole reading stretch before each gate is clear of obstacles
+      const start = this.track.calm(40 + count * GATE_PROMPT_DISTANCE);
       let placed = 0;
       for (let i = 0; i < count; i++) {
-        const enc = this.makeGate(kind, start + 80 + i * 70);
+        const enc = this.makeGate(kind, start + GATE_PROMPT_DISTANCE + 10 + i * GATE_PROMPT_DISTANCE);
         if (enc) {
           this.encounters.push(enc);
           placed++;

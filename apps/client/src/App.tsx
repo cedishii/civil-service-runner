@@ -67,7 +67,9 @@ export function App() {
     // audio may only start after a user gesture; button presses also get a soft click
     const unlock = () => audio.unlock();
     const click = (e: PointerEvent) => {
-      if ((e.target as HTMLElement | null)?.closest("button, .choice, [role=tab]")) audio.sfx("click", { volume: 0.45, vary: 0.05 });
+      // a button can name its own sound (data-sfx): pause opens, resume closes, a mode is selected...
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>("button, .choice, [role=tab]");
+      if (el) audio.sfx(el.dataset.sfx ?? "click", { volume: el.dataset.sfx ? 0.5 : 0.45, vary: 0.05 });
     };
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);

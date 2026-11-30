@@ -94,7 +94,9 @@ describe("game fit", () => {
   });
   it("refuses long or LaTeX choices for gates", () => {
     expect(gateChoices(base({ choices: [{ id: "a", text: "$x^2$" }, { id: "b", text: "y" }], answer: { choiceIds: ["b"] } }))).toBeNull();
-    expect(gateChoices(base({ choices: [{ id: "a", text: "one two three four five six seven" }, { id: "b", text: "y" }] }))).toBeNull();
+    expect(gateChoices(base({ choices: [{ id: "a", text: "one two three four five six seven eight nine" }, { id: "b", text: "y" }] }))).toBeNull();
+    // up to 8 words a choice now fits a gate: the panel shows the full text, the lanes only the letter
+    expect(gateChoices(base({ choices: [{ id: "a", text: "one two three four five six seven" }, { id: "b", text: "y" }] }))).not.toBeNull();
   });
   it("wraps a question for the game and reports answers", () => {
     const seen: boolean[] = [];

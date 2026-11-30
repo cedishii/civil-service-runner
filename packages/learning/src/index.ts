@@ -480,3 +480,4 @@ export function makeStudyPlan(args: { questions: Question[]; seenIds: Set<string
     options: fits ? [] : [`Study ${minutesNeeded} min a day`, "Focus on weak and high-weight topics first", "Accept partial coverage and keep reviews up"],
   };
 }
+export { QuestionDeck, DeckProvider, secureRandom, type DeckStorage } from "./deck";

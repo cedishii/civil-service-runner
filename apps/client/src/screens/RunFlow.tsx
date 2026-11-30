@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { audio } from "../lib/audio";
 import type { RunResult } from "@app/contracts";
-import { SessionProvider, buildSession } from "@app/learning";
+import { DeckProvider, QuestionDeck, type DeckStorage } from "@app/learning";
 import type { Nav } from "../App";
 import { store, useStore } from "../lib/store";
 import { RunScreen } from "./RunScreen";
@@ -24,20 +24,19 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
     const runId = `run-${Date.now()}-${runKey}`;
     const pool = store.activePool(reviewerId);
     const events = store.eventsOf(reviewerId);
-    // questions shown in the last few runs are skipped (until the pool runs out), and a question
-    // answered correctly in the last 24 h pays only a fraction of the coins: no farming repeats
-    const recent = recentRunQuestions();
+    // questions come from a persistent shuffled deck (shared by both modes, kept across restarts):
+    // each one is served once per pass, in an order that's never the same twice. Questions you got
+    // wrong last time come up a little more often; a question answered right in the last 24 h pays
+    // only a fraction of the coins, so repeats can't be farmed.
     const dayAgo = Date.now() - 86_400_000;
     const recentCorrect = new Set(events.filter((e) => e.correct && Date.parse(e.answeredAt) > dayAgo).map((e) => e.questionId));
-    const plan = buildSession({ questions: pool, cards: store.state.cards, events, scheduler: store.scheduler, now: new Date(), size: 40, avoid: recent, game: true });
-    const shownThisRun: string[] = [];
-    const provider = new SessionProvider(
-      plan.items,
+    const lastResult = new Map<string, boolean>();
+    for (const e of events) lastResult.set(e.questionId, e.correct);
+    const deck = new QuestionDeck(localDeckStorage, `question-deck:v1:${reviewerId ?? "all"}`);
+    const provider = new DeckProvider(
+      deck,
+      pool,
       (q, correct, input, responseMs, shown, encounter) => {
-        if (!shownThisRun.includes(q.id)) {
-          shownThisRun.push(q.id);
-          rememberRunQuestions(runId, shownThisRun);
-        }
         void store.recordAnswer({
           question: q,
           input,
@@ -50,9 +49,10 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
           timeAllowanceMs: null,
         });
       },
-      Math.random,
-      pool,
-      (q) => (recentCorrect.has(q.id) ? 0.2 : 1),
+      {
+        rewardFor: (q) => (recentCorrect.has(q.id) ? 0.2 : 1),
+        weightFor: (q) => (lastResult.get(q.id) === false ? 2 : recentCorrect.has(q.id) ? 0.5 : 1),
+      },
     );
     return { runId, provider: pool.length ? provider : null };
     // a new session per run
@@ -103,23 +103,21 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
   );
 }
 
-// ---------- recently shown questions (kept on the device, last 3 runs) ----------
+// ---------- the question deck lives on the device ----------
 
-const RECENT_KEY = "recent-run-questions";
-function recentRunQuestions(): Set<string> {
-  try {
-    const runs = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as { id: string; q: string[] }[];
-    return new Set(runs.flatMap((r) => r.q));
-  } catch {
-    return new Set();
-  }
-}
-function rememberRunQuestions(runId: string, ids: string[]) {
-  try {
-    const runs = (JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as { id: string; q: string[] }[]).filter((r) => r.id !== runId);
-    runs.push({ id: runId, q: ids });
-    localStorage.setItem(RECENT_KEY, JSON.stringify(runs.slice(-3)));
-  } catch {
-    /* storage full or blocked: selection still randomises */
-  }
-}
+const localDeckStorage: DeckStorage = {
+  get: (k) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k, v) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* storage full or blocked: the deck still works for this session */
+    }
+  },
+};

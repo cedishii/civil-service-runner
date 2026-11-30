@@ -2,6 +2,11 @@
 
 Significant sessions only, newest first.
 
+## 2026-12-02: question deck, answer time, sampled soundtrack, stumbles and obstacle library (v0.9.0)
+
+- Investigated the three recurring complaints at the source (see TD-034): question selection was rebuilt every run from the same inputs, with an avoid-list that switched itself off; gates were cut off by a self-minimising panel and an over-strict eligibility filter; the music was synthesis.
+- Built a persistent shuffled deck with statistical tests, a reading-time gate allowance, and a sampled adaptive soundtrack measured offline per level. Added minor obstacles with stumble and recover, themed pursuers for both modes, a per-mode obstacle library, the camera pull-back, and the Neon City Run / The Lost Relic identities.
+
 ## 2026-12-01: audio rebuild, pose layer, launch, gate panel, theme (v0.8.0)
 
 - Causes: saturation and low sawtooths made the music buzzy; 4-bar loops felt repetitive; pitched-down samples sounded dull; a pose offset compounded every frame on the board (the "water wheel" leg in the owner's clip); no splash; browsers block audio before a gesture.

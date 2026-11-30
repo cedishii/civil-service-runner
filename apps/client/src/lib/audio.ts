@@ -1,4 +1,5 @@
-import { CityScore, MenuScore, StemPlayer, TempleScore, type MusicPlayer } from "./music";
+import { type MusicPlayer } from "./music";
+import { Orchestra, SampleBank } from "./orchestra";
 
 // Audio engine: master / music / sfx buses, CC0 sound effects, and a music manager that
 // crossfades between tracks. If a track file exists in public/audio/music/ it is used (looped
@@ -145,19 +146,24 @@ class AudioEngine {
     out.gain.value = 0;
     out.connect(this.musicBus);
     const fadeIn = () => out.gain.setTargetAtTime(1, ctx.currentTime, 0.45);
-    const name = TRACK_FILES[track];
-    // the main file, plus optional intensity stems <name>-2.mp3 .. <name>-5.mp3
-    void Promise.all([1, 2, 3, 4, 5].map((k) => this.load(`${BASE}/music/${name}${k === 1 ? "" : `-${k}`}.mp3`))).then((bufs) => {
-      if (this.track !== track) return;
-      const [main, ...stems] = bufs;
-      const have = stems.filter((b): b is AudioBuffer => !!b);
-      if (main && have.length) this.player = new StemPlayer(ctx, out, [main, ...have]);
-      else if (main) this.player = new BufferPlayer(ctx, out, main);
-      else this.player = track === "temple" ? new TempleScore(ctx, out) : track === "city" ? new CityScore(ctx, out) : new MenuScore(ctx, out);
-      this.player.start();
-      this.player.setLevel?.(this.intensity);
+    // the soundtrack is composed and arranged live on recorded instrument samples (orchestra.ts)
+    this.bank ??= new SampleBank(ctx);
+    const lite = (navigator.hardwareConcurrency ?? 8) <= 4;
+    const player = new Orchestra(ctx, out, track, this.bank, undefined, lite);
+    this.player = player;
+    void player.whenReady().then(() => {
+      if (this.player !== player) return;
+      player.setLevel(this.intensity);
+      player.start();
       fadeIn();
     });
+  }
+  private bank: SampleBank | null = null;
+  /** Loads a mode's instruments ahead of time (the lobby calls this so a run starts with music). */
+  preload(track: Exclude<Track, null>) {
+    if (!this.ctx) return;
+    this.bank ??= new SampleBank(this.ctx);
+    void new Orchestra(this.ctx, this.ctx.createGain(), track, this.bank).whenReady();
   }
 
   private intensity = 0;
@@ -196,6 +202,7 @@ class AudioEngine {
     });
   }
 }
+
 
 /** Gapless loop of a decoded file. */
 class BufferPlayer implements MusicPlayer {

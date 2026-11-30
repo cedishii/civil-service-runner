@@ -1,6 +1,6 @@
 # Testing
 
-Rule: **never report tests as passing unless they were actually run.** Results below are from the runs on 2026-11-29.
+Rule: **never report tests as passing unless they were actually run.** Results below are from the runs on 2026-12-02.
 
 ## How to run
 
@@ -13,19 +13,23 @@ npx playwright install chromium   # once
 npx playwright test      # end-to-end on the production build (vite preview)
 ```
 
-## Latest results (2026-11-29)
+## Latest results (2026-12-02)
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit tests (7 files, 83 tests: fairness 2.5 km × 25 seeds, reachability, empty gap ≤ 2.1 s, question rotation) | `npx vitest run` | **83 passed** |
+| Unit tests (8 files, 93 tests: fairness 2.5 km × 25 seeds, reachability, empty gap ≤ 2.1 s, stumble and catch, question deck statistics) | `npx vitest run` | **93 passed** |
+| Question deck statistics (`packages/learning/tests/deck.test.ts`, 150 questions × 6 topics, 200 simulated runs of 10, a fresh deck per run as on a restart) | `npx vitest run deck` | **each question served 13-14 times (expected 13.3); no repeat inside a pass; 200 of 200 run openings different; no question pair beyond chance (max 3, 4 pairs seen 3× vs 2.7 expected); next-topic entropy 2.52 of 2.585 bits; same topic back-to-back 7.4% (chance 16.7%); 0 repeats across a restart; 0 of the last 30 in the next pass's first half** (`test-results/question-deck-stats.json`) |
+| Gate eligibility on the bundled bank (680 questions) | measured with `gateChoices`/`gateAllowance` | **329 gate-eligible (was 168); 7.1-15 s to answer, median 11.9 s** |
 | Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
-| End-to-end (runner, import, temple mode, screens, countdown gating, pause/resume/end during countdown) | `npx playwright test` | **passed** |
+| End-to-end (runner, import, temple mode, screens, countdown gating, pause during countdown, gate panel stays up until its gate) | `npx playwright test` | **9 passed** (gate question visible 27.9 s, closed only at its gate) |
+| Visual QA: obstacle library, debris and pursuers in every area of both modes | `ART_QA=1 npx playwright test art-obstacles` | **reviewed** (found and fixed: city gantries/bunting crossing the raised camera, the guardian blocking the view) |
 | Visual QA: tricks and board stance, mode picker | `ART_QA=1 npx playwright test art-tricks art-lobby` | **reviewed** |
 | Visual QA: trains in each town area | `ART_QA=1 npx playwright test art-trains` | **reviewed** |
 | Visual QA frames (both modes: jump apex, slide, corner, pursuers) | `ART_QA=1 npx playwright test art` | **reviewed** |
 | Visual QA: every world area, corner and gateway in both modes; lobby activities | `ART_QA=1 npx playwright test art-sections art-lobby` | **reviewed** |
-| Audio QA: offline render of each score across 5 intensity levels (loudness per level, peaks, WAV previews) | `ART_QA=1 npx playwright test audio-qa` | **Ruins −25→−17 dB, City −27.5→−20.6 dB, peaks ≤ 0.71** |
-| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (8.8 MB, includes 3D assets and audio) |
+| Audio QA: full escalating run per mode (2 phrases per level, levels 0-5), WAVs to listen to | `ART_QA=1 npx playwright test audio-qa` | **City −25.3 → −19 dB, Ruins −24.8 → −18.8 dB, menu −28.6 dB; peaks ≤ 0.96; low band (< 150 Hz) −2.9 to −4.4 dB under the mix (was +0.5 dB: the kick swamped everything)** |
+| Audio QA: per-level balance and render speed | `ART_QA=1 npx playwright test audio-perf` | **busiest level renders 3.6-4.3× faster than real time on one desktop core** |
+| Android debug build | `gradlew assembleDebug` (JDK 21) | **APK built** (12.6 MB, includes 3D assets and 3.6 MB of instrument samples) |
 | Phone performance gate (TD-004) | manual on a real phone | **not run yet** (needs the owner's device) |
 
 ## What is covered

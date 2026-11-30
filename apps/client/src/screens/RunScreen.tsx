@@ -68,16 +68,11 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
   const [hud, setHud] = useState<Hud>({ distance: 0, quills: 0, multiplier: 1, shield: false, magnet: false, double: false, fps: "", board: 0, rides: 0 });
   const [state, setState] = useState<RunSimulation["state"]>("running");
   const [gate, setGate] = useState<Encounter | null>(null);
-  // the question panel minimises on "Got it", or by itself after a reading time scaled to its length
+  // the question panel stays up until its gate is passed; "Hide" tucks it into a letter chip
   const [gateMin, setGateMin] = useState(false);
-  useEffect(() => {
-    if (!gate?.question) return;
-    setGateMin(false);
-    const words = `${gate.question.prompt} ${gate.choicesByLane.map((c) => c?.text ?? "").join(" ")}`.split(/\s+/).length;
-    const ms = Math.min(7000, Math.max(3500, 1800 + words * 160));
-    const id = setTimeout(() => setGateMin(true), ms);
-    return () => clearTimeout(id);
-  }, [gate]);
+  const gateRef = useRef<{ z: number; from: number } | null>(null);
+  const gateBarRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => setGateMin(false), [gate]);
   const [card, setCard] = useState<{ q: GameQuestion; enc: Encounter } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [canRevive, setCanRevive] = useState(false);
@@ -109,6 +104,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
     if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __sim?: RunSimulation }).__sim = sim;
     // the polished world when assets loaded; the simple procedural view as a fallback
     const view = assets && cosmetics ? new WorldView(canvas, sim, assets, settings.quality, cosmetics, characterModel ?? "male-a", mode) : new GameView(canvas, sim, settings.quality, cosmetics);
+    if (view instanceof WorldView) view.onTrick = () => audio.sfx("whoosh", { volume: 0.3, vary: 0.08 });
     const resize = () => view.resize(canvas.clientWidth, canvas.clientHeight);
     resize();
     window.addEventListener("resize", resize);
@@ -140,6 +136,14 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         case "turn": audio.sfx("turn", { volume: 0.55, rate: 1.1, vary: 0.04 }); break;
         case "chaserClose": audio.sfx("warn", { volume: 0.5, vary: 0 }); break;
         case "shieldUsed": audio.sfx("powerup", { volume: 0.35, rate: 1.15, vary: 0 }); break;
+        case "stumble":
+          // a soft thud and a scuffle, then a little pluck as the runner finds their feet
+          audio.sfx("stumble", { volume: 0.6, vary: 0.05 });
+          audio.sfx("roll", { volume: 0.3, rate: 1.2, vary: 0.05 });
+          setTimeout(() => audio.sfx("recover", { volume: 0.25, vary: 0 }), 900);
+          break;
+        case "laneChange": audio.sfx("lane", { volume: 0.12, vary: 0.08 }); break;
+        case "caught": audio.sfx("crash", { volume: 0.7, rate: 0.9, vary: 0 }); break;
       }
     };
     let stepTimer = 0;
@@ -150,9 +154,11 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       switch (e.type) {
         case "gateShown":
           setGate(e.encounter);
+          gateRef.current = { z: e.encounter.z, from: e.encounter.z - sim.z };
           break;
         case "gateResolved":
           setGate(null);
+          gateRef.current = null;
           showToast(e.correct ? "Correct! +coins" : `Answer: ${e.feedback.correctAnswerText}`, e.correct ? "ok" : "bad");
           break;
         case "questionShown":
@@ -180,10 +186,10 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           showToast("You fell off the path!", "bad");
           break;
         case "caught":
-          showToast("They caught you!", "bad");
+          showToast(mode === "temple" ? "The guardian caught you!" : "The patrol caught you!", "bad");
           break;
         case "chaserClose":
-          showToast("They're right behind you!", "bad");
+          showToast(mode === "temple" ? "The guardian is right behind you!" : "Security is right behind you!", "bad");
           break;
       }
       setState(sim.state);
@@ -226,7 +232,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       // the soundtrack builds with the run: mysterious at first, full force after ~1.8 km;
       // it eases back while a question is open so the player can think
       const d = sim.z;
-      let lvl = !live ? 0 : d < 250 ? 1 : d < 600 ? 2 : d < 1100 ? 3 : 4;
+      // the soundtrack escalates with the run: theme → groove → brass and runs → full chase → beyond
+      let lvl = !live ? 0 : d < 250 ? 1 : d < 600 ? 2 : d < 1100 ? 3 : d < 2000 ? 4 : 5;
       if (sim.state === "question" || sim.state === "feedback") lvl = Math.min(lvl, 2);
       if (sim.state === "crashed" || sim.state === "over") lvl = 0;
       if (lvl !== musicLevel) {
@@ -241,6 +248,9 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           audio.sfx(`step-${mode === "temple" ? "grass" : "stone"}-${stepIndex++ % 5}`, { volume: 0.16, vary: 0.04 });
         }
       }
+      // the gate panel's bar shows how much of the approach is left
+      const g = gateRef.current;
+      if (g && gateBarRef.current) gateBarRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, (g.z - sim.z) / g.from))})`;
       hudTimer += dt;
       if (hudTimer > 0.1) {
         hudTimer = 0;
@@ -289,6 +299,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         <button
           className="pill"
           aria-label="Pause"
+          data-sfx="open"
           onClick={() => {
             sim?.pause();
             setState(sim?.state ?? "paused");
@@ -317,7 +328,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       {gate?.question && state === "running" && (
         gateMin ? (
           // minimised: the letters stay visible; tap to read the question again
-          <button className="gate-chip" onClick={() => setGateMin(false)} aria-label="Show the question again">
+          <button className="gate-chip" data-sfx="maximize" onClick={() => setGateMin(false)} aria-label="Show the question again">
             <span className="gate-chip-q">?</span>
             {gate.choicesByLane.map((c, lane) => (c ? <span key={lane} className="gate-chip-letter">{String.fromCharCode(65 + lane)}</span> : null))}
             <span className="gate-chip-hint">tap to read</span>
@@ -326,9 +337,10 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           <div className="banner gate-panel" aria-live="assertive">
             <div className="gate-head">
               <span className="topic">{gate.question.topicLabel} · run into your answer</span>
-              <button className="gate-ok" onClick={() => setGateMin(true)}>Got it ✓</button>
+              <button className="gate-ok" data-sfx="minimize" onClick={() => setGateMin(true)} aria-label="Hide the question">Hide ▴</button>
             </div>
             <div className="gate-q"><RichText text={gate.question.prompt} /></div>
+            <div className="gate-time" aria-hidden><div ref={gateBarRef} /></div>
             <div className="gate-choices">
               {gate.choicesByLane.map((c, lane) =>
                 c ? (
@@ -384,6 +396,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
             <h2>Paused</h2>
             <button
               className="btn primary block"
+              data-sfx="close"
               onClick={() => {
                 sim?.resume();
                 setState(sim?.state ?? "running");
@@ -438,7 +451,7 @@ function cachedAssets(model: string, mode: "city" | "temple"): AssetLibrary | nu
 async function loadAssets(model: string, mode: "city" | "temple", onProgress: (done: number, total: number) => void): Promise<AssetLibrary> {
   const key = `${model}:${mode}`;
   if (assetCache.has(key)) return assetCache.get(key)!;
-  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, mode === "temple" ? [model, "raider"] : [model], onProgress, mode === "temple" ? ["env", "props", "temple"] : ["env", "props", "castle", "harbor"]);
+  pending ??= AssetLibrary.load(`${import.meta.env.BASE_URL}assets`, mode === "temple" ? [model, "knight"] : [model, "worker"], onProgress, mode === "temple" ? ["env", "props", "temple"] : ["env", "props", "castle", "harbor"]);
   const lib = await pending;
   pending = null;
   assetCache.clear(); // keep one world in memory
@@ -465,9 +478,9 @@ function IntroOverlay({ stage, mode }: { stage: IntroStage; mode: "city" | "temp
       </div>
       {stage === "banner" && (
         <div className="intro-banner">
-          <div className={`intro-emblem ${mode}`}>{mode === "temple" ? "🗿" : "🏰"}</div>
-          <div className="intro-title">{mode === "temple" ? "Ruins Run" : "Sky Town Dash"}</div>
-          <div className="intro-sub">{mode === "temple" ? "Jungle Causeway" : "Market Quarter"}</div>
+          <div className={`intro-emblem ${mode}`}>{mode === "temple" ? "🗿" : "🌃"}</div>
+          <div className="intro-title">{mode === "temple" ? "The Lost Relic" : "Neon City Run"}</div>
+          <div className="intro-sub">{mode === "temple" ? "The guardian has woken. Run!" : "Security is on your tail. Run!"}</div>
           <div className="intro-goal">{best > 0 ? <>Beat your best: <b>{best.toLocaleString()} m</b></> : <>Run as far as you can!</>}</div>
         </div>
       )}

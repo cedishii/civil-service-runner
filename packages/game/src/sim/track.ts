@@ -2,7 +2,7 @@ import { Rng } from "./rng";
 
 export type ObstacleKind = "low" | "high" | "wall" | "cart" | "train";
 export type PickupKind = "quill" | "magnet" | "shield" | "double";
-export type MarkerKind = "gate" | "checkpoint" | "door" | "junction";
+export type MarkerKind = "gate" | "checkpoint" | "door" | "junction" | "minor";
 export type EntityKind = ObstacleKind | PickupKind | MarkerKind;
 
 export interface Entity {
@@ -215,6 +215,14 @@ export class TrackGenerator {
       this.sincePowerup = 0;
       const kind = this.rng.pick(["magnet", "shield", "double"] as const);
       out.push({ id: this.newId(), kind, lane: this.rng.int(0, 2), z: this.cursor + 3, y: 0.8 });
+    }
+    // small debris in open spots: tripping over it costs speed and brings the pursuer closer
+    if (this.rng.next() < 0.45) {
+      const z = this.cursor + 3 + this.rng.next() * Math.max(1, length * k - 6);
+      const lane = this.rng.int(0, 2);
+      // well clear of anything in its lane and of every jump/slide, so it never stacks onto another action
+      const clear = out.every((e) => Math.abs(e.z - z) > halfDepth(e) + (e.lane === lane ? 9 : e.kind === "low" || e.kind === "high" ? 7 : 0)) && z - this.lastActionZ > 9;
+      if (clear) out.push({ id: this.newId(), kind: "minor", lane, z });
     }
     for (const e of out) if (LANE_BLOCKERS.has(e.kind)) this.lastBlockerEnd = Math.max(this.lastBlockerEnd, e.z + (e.len ?? 1.6) / 2);
     for (const e of out) if (e.kind === "low" || e.kind === "high") this.lastActionZ = Math.max(this.lastActionZ, e.z);

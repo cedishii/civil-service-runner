@@ -33,17 +33,17 @@ export const SECTIONS: Record<GameMode, SectionDef[]> = {
   city: [
     {
       id: "market",
-      name: "Market Quarter",
-      palette: { top: "#4d6fb8", horizon: "#ffc98f", bottom: "#c98a7a", sun: "#fff0c8", sunDir: v(0.45, 0.32, 1), hemiSky: 0xb8d0ff, hemiGround: 0xd9a77a, sunIntensity: 2.8, hemiIntensity: 1.7, fogNear: 55, fogFar: 210, exposure: 1.05 },
+      name: "Neon Market",
+      palette: { top: "#3a2c78", horizon: "#ff9a7a", bottom: "#b0607a", sun: "#ffd6b0", sunDir: v(0.45, 0.28, 1), hemiSky: 0xc8b8ff, hemiGround: 0xd99a8a, sunIntensity: 2.7, hemiIntensity: 1.65, fogNear: 55, fogFar: 210, exposure: 1.08 },
     },
     {
       id: "docks",
-      name: "Skyship Docks",
-      palette: { top: "#3b86d6", horizon: "#cfe9ff", bottom: "#9cc3e0", sun: "#fffaf0", sunDir: v(-0.3, 0.55, 1), hemiSky: 0xd6ecff, hemiGround: 0xb9c9d6, sunIntensity: 3.0, hemiIntensity: 1.8, fogNear: 70, fogFar: 260, exposure: 1.0 },
+      name: "Rail Yards",
+      palette: { top: "#24407a", horizon: "#ffb070", bottom: "#6a7aa0", sun: "#ffe2c0", sunDir: v(-0.3, 0.4, 1), hemiSky: 0xbcc8ff, hemiGround: 0xb0a0a0, sunIntensity: 2.8, hemiIntensity: 1.75, fogNear: 65, fogFar: 240, exposure: 1.04 },
     },
     {
       id: "ramparts",
-      name: "Castle Ramparts",
+      name: "Rooftop Line",
       palette: { top: "#3a3a7a", horizon: "#ff9f8a", bottom: "#7a4a6a", sun: "#ffd2b0", sunDir: v(-0.55, 0.2, 1), hemiSky: 0xc8b8ff, hemiGround: 0xc98a7a, sunIntensity: 2.5, hemiIntensity: 1.55, fogNear: 50, fogFar: 200, exposure: 1.08 },
     },
   ],
@@ -55,7 +55,7 @@ export const SECTIONS: Record<GameMode, SectionDef[]> = {
     },
     {
       id: "halls",
-      name: "Temple Halls",
+      name: "Relic Halls",
       palette: { top: "#2b2a3a", horizon: "#c98a4a", bottom: "#2a2018", sun: "#ffc890", sunDir: v(0.3, 0.45, 1), hemiSky: 0xffd6a8, hemiGround: 0x4a3a2a, sunIntensity: 1.9, hemiIntensity: 1.25, fogNear: 30, fogFar: 140, exposure: 1.15 },
     },
     {
