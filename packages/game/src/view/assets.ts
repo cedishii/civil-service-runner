@@ -16,12 +16,12 @@ export interface CharacterRig {
 
 /** Per-bone shape: scale multipliers (children inherit, so the head compensates for the torso). */
 const SHAPE: Record<string, [number, number, number]> = {
-  "leg-left": [0.84, 1.22, 0.84], // longer, slimmer legs
-  "leg-right": [0.84, 1.22, 0.84],
-  torso: [0.84, 1.05, 0.86], // narrower shoulders and waist
-  "arm-left": [0.94, 1.06, 0.94], // (inherits the torso's narrowing)
-  "arm-right": [0.94, 1.06, 0.94],
-  head: [0.92 / 0.84, 0.92 / 1.05, 0.92 / 0.86], // a slightly smaller head overall
+  "leg-left": [0.7, 1.3, 0.72], // long, slim legs
+  "leg-right": [0.7, 1.3, 0.72],
+  torso: [0.72, 1.08, 0.72], // a lean torso: narrow shoulders and waist, less depth
+  "arm-left": [0.82, 1.1, 0.82], // slim arms (on top of the torso's narrowing)
+  "arm-right": [0.82, 1.1, 0.82],
+  head: [0.86 / 0.72, 0.86 / 1.08, 0.86 / 0.72], // a smaller head overall (undoing the torso's scale)
 };
 const LEG_SWING_LIMIT = 0.85; // radians: hips swing like hips, not like a wheel
 

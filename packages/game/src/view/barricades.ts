@@ -18,7 +18,7 @@ import { carvedStone } from "./temple-scenery";
  */
 
 const W = 2.1;
-const CITY = new Set(["market", "docks", "ramparts"]);
+const CITY = new Set(["rail", "chinatown", "yards", "downtown", "market", "docks", "ramparts"]);
 
 // ---------- materials (built once, shared) ----------
 const mats = new Map<string, THREE.Material>();
@@ -439,6 +439,65 @@ function relicWall(p: Parts, v: number, L: number, section: string, rnd: () => n
   }
 }
 
+// ---------- Chinatown ----------
+function ctLow(p: Parts, v: number) {
+  // a delivery cart loaded with produce crates under a red cloth
+  box(p, solid("#7a5030"), W - 0.2, 0.18, 1.2, 0, 0.5, 0);
+  for (const x of [-0.8, 0.8]) cyl(p, solid("#3a2a1a"), 0.3, 0.12, x, 0.3, 0.45, "x", 12);
+  for (let k = 0; k < 3; k++) box(p, solid(["#ff7a2a", "#7bd34a", "#ffd23f"][(k + v) % 3]!), 0.55, 0.38, 0.8, -0.65 + k * 0.65, 0.8, 0);
+  box(p, solid("#c8302a"), W - 0.4, 0.04, 0.5, 0, 1.0, -0.2);
+  box(p, solid("#3a2a1a"), 0.08, 0.08, 1.4, 1.05, 0.7, -0.9);
+}
+function ctHigh(p: Parts, v: number) {
+  // a festival arch: red posts, a lacquered beam with gold trim, lanterns hung above the opening
+  const red = solid("#b8261e", 0.1, 0.5);
+  for (const x of [-0.98, 0.98]) cyl(p, red, 0.13, 2.9, x, 1.45, 0, "y", 10);
+  box(p, red, W + 0.2, 1.3, 0.35, 0, 1.95, 0);
+  box(p, solid("#d4a017", 0.6, 0.4), W + 0.3, 0.12, 0.4, 0, 2.62, 0);
+  box(p, solid("#d4a017", 0.6, 0.4), W + 0.3, 0.12, 0.4, 0, 1.3, 0);
+  box(p, solid("#2a6a4a"), W + 0.6, 0.3, 0.7, 0, 2.85, 0);
+  for (const x of [-0.5, 0.5]) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), glow("#ff3b2a", 1.4));
+    l.scale.y = 1.25;
+    l.position.set(x, 1.95, -0.3);
+    p.push(l);
+  }
+  void v;
+}
+function ctWall(p: Parts, v: number) {
+  // a market stall pushed out onto the line: counter, goods, poles and a striped awning
+  box(p, solid("#6a4a2a"), W - 0.1, 1.1, 1.4, 0, 0.55, 0);
+  for (let k = 0; k < 6; k++) box(p, solid(["#ff7a2a", "#7bd34a", "#ffd23f", "#e84a3a", "#5ac8ff", "#ffffff"][(k + v) % 6]!), 0.5, 0.35, 0.45, -0.75 + (k % 3) * 0.75, 1.28, -0.35 + Math.floor(k / 3) * 0.6);
+  for (const x of [-0.95, 0.95]) for (const z of [-0.6, 0.6]) box(p, solid("#3a2a1a"), 0.08, 2.9, 0.08, x, 1.45, z);
+  box(p, stripes(v ? "#e8402a" : "#2a8a5a", "#fbf3e0", false), W + 0.3, 0.1, 1.9, 0, 2.95, 0);
+  box(p, solid("#c8302a"), 1.4, 0.5, 0.05, 0, 2.4, -0.72);
+}
+
+// ---------- the Freight Yards ----------
+function ydLow(p: Parts, v: number) {
+  if (v === 1) {
+    // a bundle of steel pipes strapped on timbers
+    for (const x of [-0.8, 0.8]) box(p, solid("#7a5a3a"), 0.2, 0.2, 1.2, x, 0.1, 0);
+    for (let row = 0; row < 3; row++) for (let k = 0; k < 4 - row; k++) cyl(p, solid("#7a8088", 0.7, 0.35), 0.16, W + 0.1, 0, 0.36 + row * 0.27, -0.45 + k * 0.32 + row * 0.16, "x", 10);
+    box(p, solid("#e8b020"), 0.08, 0.95, 1.1, 0.4, 0.5, 0);
+  } else {
+    // pallets of shrink-wrapped boxes
+    for (const x of [-0.55, 0.55]) {
+      box(p, solid("#9a7a4a"), 1.0, 0.14, 1.0, x, 0.07, 0);
+      box(p, solid(v ? "#c8b48a" : "#b0b8c0", 0, 0.5), 0.92, 0.78, 0.92, x, 0.55, 0);
+    }
+    box(p, glow("#ff6a1a", 1.2), 0.3, 0.1, 0.02, 0.55, 0.7, -0.47);
+  }
+}
+function ydHigh(p: Parts) {
+  // an overhead pipe rack: steel posts with a bundle of pipes across the lane
+  const st = solid("#3a3d44", 0.6, 0.4);
+  for (const x of [-0.98, 0.98]) box(p, st, 0.2, 3.0, 0.2, x, 1.5, 0);
+  box(p, st, W + 0.1, 0.18, 0.5, 0, 1.25, 0);
+  for (let k = 0; k < 4; k++) cyl(p, solid(["#b0b8c0", "#c2412f", "#e8b020", "#7a8088"][k]!, 0.6, 0.4), 0.2, W + 0.4, 0, 1.6 + k * 0.32, (k % 2) * 0.1, "x", 10);
+  box(p, stripes("#ffd21f", "#1a1a1a", true), W, 0.16, 0.06, 0, 1.25, -0.28);
+}
+
 const cache = new Map<string, THREE.Group>();
 function cached(key: string, build: (parts: Parts) => void, stretch?: (y: number) => number): THREE.Group {
   let proto = cache.get(key);
@@ -477,7 +536,16 @@ export function buildBarricade(section: string, kind: "low" | "high" | "wall", l
   const key = `${section}:${kind}:${v}:${L}`;
   return cached(key, (parts) => {
     const rnd = mulberry(key.length * 131 + v * 17 + Math.round(L * 10));
-    if (CITY.has(section)) {
+    if (section === "chinatown") {
+      if (kind === "low") ctLow(parts, v);
+      else if (kind === "high") ctHigh(parts, v);
+      else if (L > 2.5) cityWall(parts, 2, L, section); // long blocks: a hoarding along the market
+      else ctWall(parts, v);
+    } else if (section === "yards") {
+      if (kind === "low") ydLow(parts, v);
+      else if (kind === "high") ydHigh(parts);
+      else cityWall(parts, v === 1 && L <= 3 ? 1 : 0, L, section); // containers and tire walls
+    } else if (CITY.has(section)) {
       if (kind === "low") cityLow(parts, v, section);
       else if (kind === "high") cityHigh(parts, v, section);
       else cityWall(parts, v, L, section);

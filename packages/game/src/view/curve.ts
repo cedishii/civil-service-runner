@@ -163,3 +163,56 @@ function subdivide(src: THREE.BufferGeometry, maxLen: number): THREE.BufferGeome
   res.computeBoundingSphere();
   return res;
 }
+
+
+/**
+ * The route's shape along the run, so the track feels like a real line through the city rather than
+ * the surface of a globe: mostly straights, gentle left and right turns, the odd long curve, downhill
+ * and uphill stretches and short dips, each 90-420 m long, blended over ~60 m. It's seeded per run and
+ * keyed to distance (not time). Values feed the curved-world shader: x bends the far track down (a
+ * crest or downhill; negative = it rises ahead), y bends it sideways (a turn).
+ */
+export class RouteProfile {
+  private segs: { z0: number; len: number; down: number; side: number }[] = [];
+  private rnd: () => number;
+  constructor(seed: string, private scale = 1) {
+    let a = 0;
+    for (const ch of seed) a = (Math.imul(a, 31) + ch.charCodeAt(0)) | 0;
+    this.rnd = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    this.segs.push({ z0: -100, len: 260, down: 0.00045, side: 0 }); // a straight start
+  }
+  private extend(z: number) {
+    let last = this.segs[this.segs.length - 1]!;
+    while (last.z0 + last.len < z + 200) {
+      const r = this.rnd();
+      const base = 0.00045;
+      let seg: { len: number; down: number; side: number };
+      const prevTurn = last.side !== 0;
+      if (r < 0.4 || prevTurn) seg = { len: 120 + this.rnd() * 160, down: base, side: 0 }; // straights between features
+      else if (r < 0.7) seg = { len: 140 + this.rnd() * 120, down: base + 0.0001, side: (this.rnd() < 0.5 ? -1 : 1) * (0.0008 + this.rnd() * 0.0004) }; // a gentle turn
+      else if (r < 0.8) seg = { len: 300 + this.rnd() * 120, down: base, side: (this.rnd() < 0.5 ? -1 : 1) * 0.0006 }; // a long curve
+      else if (r < 0.88) seg = { len: 140 + this.rnd() * 100, down: 0.0013, side: 0 }; // the line falls away: downhill
+      else if (r < 0.95) seg = { len: 140 + this.rnd() * 100, down: -0.0005, side: 0 }; // an uphill: the track rises ahead
+      else seg = { len: 90, down: 0.0016, side: 0 }; // a short dip
+      last = { z0: last.z0 + last.len, ...seg };
+      this.segs.push(last);
+    }
+    // forget what's far behind
+    while (this.segs.length > 3 && this.segs[1]!.z0 + this.segs[1]!.len < z - 200) this.segs.shift();
+  }
+  /** [down, side] at distance z, blended over ~60 m into each new segment */
+  at(z: number): [number, number] {
+    this.extend(z);
+    const i = this.segs.findIndex((g) => z >= g.z0 && z < g.z0 + g.len);
+    const cur = this.segs[Math.max(0, i)]!;
+    const prev = this.segs[Math.max(0, i - 1)]!;
+    const t = Math.min(1, Math.max(0, (z - cur.z0) / 60));
+    const k = t * t * (3 - 2 * t);
+    return [(prev.down + (cur.down - prev.down) * k) * this.scale, (prev.side + (cur.side - prev.side) * k) * this.scale];
+  }
+}

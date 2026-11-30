@@ -1,5 +1,6 @@
 import { type MusicPlayer } from "./music";
 import { Orchestra, SampleBank } from "./orchestra";
+import { Ambience, type Scene } from "./ambience";
 
 // Audio engine: master / music / sfx buses, CC0 sound effects, and a music manager that
 // crossfades between tracks. If a track file exists in public/audio/music/ it is used (looped
@@ -89,6 +90,17 @@ class AudioEngine {
     this.master.gain.setTargetAtTime(this.settings.masterVolume, t, 0.05);
     this.musicBus.gain.setTargetAtTime(this.settings.musicMuted ? 0 : this.settings.musicVolume, t, 0.08);
     this.sfxBus.gain.setTargetAtTime(this.settings.sfxMuted ? 0 : this.settings.sfxVolume, t, 0.05);
+  }
+
+  private amb: Ambience | null = null;
+  /** The district soundscape under the music (null = none). Crossfades between scenes. */
+  ambience(scene: Scene | null) {
+    if (!this.ctx) return;
+    if (!this.amb && scene) this.amb = new Ambience(this.ctx, this.sfxBus, (n) => this.load(`${BASE}/sfx/${n}.ogg`), document.documentElement.classList.contains("native") || (navigator.hardwareConcurrency ?? 8) <= 6);
+    this.amb?.set(scene);
+  }
+  ambienceTick() {
+    this.amb?.tick();
   }
 
   private load(url: string): Promise<AudioBuffer | null> {

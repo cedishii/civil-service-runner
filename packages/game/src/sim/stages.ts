@@ -19,6 +19,30 @@ export interface Stage {
   z1: number;
 }
 
+/**
+ * Districts of Neon City: each is a real place with its own buildings, obstacles, trains, light and
+ * sound, and its own gameplay personality (how often trains appear). A run visits them in a shuffled
+ * order (always starting in the Rail District), each for DISTRICT_LEN metres.
+ */
+export type District = "rail" | "chinatown" | "yards" | "downtown";
+export const DISTRICT_LEN = 520; // 13 world stretches of 40 m
+/** share of track chunks that are train patterns, per district */
+export const TRAIN_BIAS: Record<District, number> = { rail: 0.45, chinatown: 0.12, yards: 0.65, downtown: 0.5 };
+export function districtOrder(rng: Rng): District[] {
+  const rest: District[] = ["chinatown", "yards", "downtown", "rail"];
+  const out: District[] = ["rail"];
+  for (let cycle = 0; cycle < 6; cycle++) {
+    const bag = [...rest];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [bag[i], bag[j]] = [bag[j]!, bag[i]!];
+    }
+    if (bag[0] === out[out.length - 1]) bag.push(bag.shift()!); // never the same district twice in a row
+    out.push(...bag);
+  }
+  return out;
+}
+
 /** Height of a train roof (a train's collision box is 0..3.2 m). */
 export const ROOF = 3.2;
 export const CAR_LEN = 20;

@@ -151,6 +151,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
     let stepTimer = 0;
     let musicLevel = -1;
     let stepIndex = 0;
+    let ambTimer = 0;
     const off = sim.on((e) => {
       sfx(e as { type: string; correct?: boolean });
       switch (e.type) {
@@ -242,6 +243,21 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         musicLevel = lvl;
         audio.setIntensity(lvl);
       }
+      // the place's soundscape: underground past a tunnel's portal, else the district (the ruins: jungle)
+      ambTimer += dt;
+      if (ambTimer > 0.25) {
+        ambTimer = 0;
+        let scene: "rail" | "chinatown" | "underground" | "yards" | "downtown" | "jungle" | null = null;
+        if (live && sim.state !== "over") {
+          if (mode === "temple") scene = "jungle";
+          else {
+            const st = sim.stages.find((x) => x.kind === "tunnel" && sim.z > x.z0 + 18 && sim.z < x.z1 - 18);
+            scene = st ? "underground" : sim.districtAt(sim.z);
+          }
+        }
+        audio.ambience(scene);
+        audio.ambienceTick();
+      }
       // footsteps follow the running speed (stone in the city, grass in the ruins)
       if (live && sim.state === "running" && !sim.jumping && !sim.sliding && !sim.boardActive) {
         stepTimer -= dt;
@@ -275,6 +291,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
     raf = requestAnimationFrame(loop);
 
     return () => {
+      audio.ambience(null);
       cancelAnimationFrame(raf);
       off();
       detach();

@@ -171,6 +171,8 @@ export class TrackGenerator {
   allowCarts = true;
   /** Long trains: the town only. */
   allowTrains = true;
+  /** how often train patterns are picked (set per district) */
+  trainBias = 0.45;
   /** Compresses chunks as the run goes on (1 = as authored). Set by the simulation. */
   pace = 1;
   /** End of the last lane-blocker placed (for safe seams between chunks). */
@@ -191,7 +193,7 @@ export class TrackGenerator {
     const options = TEMPLATES.filter((t) => t.tier <= tier && (this.allowCarts || !has(t, "cart")) && (this.allowTrains || !has(t, "train")));
     // trains are the town's signature: favour them once they're unlocked
     const trains = options.filter((t) => has(t, "train"));
-    const pool = this.allowTrains && trains.length && this.rng.next() < 0.45 ? trains : options;
+    const pool = this.allowTrains && trains.length && this.rng.next() < this.trainBias ? trains : options;
     const tpl = this.rng.pick(pool);
     const k = this.pace;
     const { lead, length } = trimOf(tpl);

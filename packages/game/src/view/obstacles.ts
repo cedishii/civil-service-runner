@@ -12,7 +12,9 @@ import { statueTint, stoneBox, tintTo } from "./temple-scenery";
  * carts are props. Hitboxes come from the simulation (OBSTACLE_BOUNDS).
  */
 export function buildObstacle(lib: AssetLibrary, section: string, kind: ObstacleKind, id: number, len?: number): THREE.Group {
-  if (kind === "low" || kind === "high" || (kind === "wall" && (len !== undefined || id % 4 !== 3))) return buildBarricade(section, kind, len, Math.floor(id / 3));
+  const city = ["rail", "chinatown", "yards", "downtown"].includes(section);
+  if (kind === "low" || kind === "high" || (kind === "wall" && (city || len !== undefined || id % 4 !== 3))) return buildBarricade(section, kind, len, Math.floor(id / 3));
+  if (city) section = "market"; // delivery carts
   const g = new THREE.Group();
   const add = (name: string, x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1) => {
     const o = place(lib, name, x, y, z, ry, s);

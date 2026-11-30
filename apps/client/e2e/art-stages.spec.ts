@@ -33,9 +33,12 @@ test("train-top section, start to finish", async ({ page }) => {
     const s = (window as any).__sim;
     s.stageNow("trainTop");
     const ramp = s.entities.find((e: any) => e.kind === "ramp");
+    (window as any).__log = [`start z${s.z.toFixed(0)} lane${s.lane} ramp lane${ramp.lane} z${(ramp.z - s.z).toFixed(0)}`];
+    s.on((e: any) => (window as any).__log.length < 40 && (window as any).__log.push(`${e.type}@${(s.z - ramp.z).toFixed(1)} L${s.lane} y${s.y.toFixed(1)} b${s.base.toFixed(1)}`));
     const main = ramp.lane;
-    s.input(main < s.lane ? "left" : main > s.lane ? "right" : "jump");
-    if (Math.abs(main - s.lane) > 1) setTimeout(() => s.input(main < s.lane ? "left" : "right"), 300);
+    // keep steering until the runner is in the ramp's lane
+    const go = () => { if (s.lane !== main && s.base < 1) { s.input(main < s.lane ? "left" : "right"); setTimeout(go, 200); } };
+    go();
     // a roof pilot: jump gaps and vents, slide under gantries, step round housings
     setInterval(() => {
       s.shield = true;
@@ -43,7 +46,7 @@ test("train-top section, start to finish", async ({ page }) => {
       if (s.base > 3 && !s.jumping && !s.falling) {
         for (let k = 1; k < 0.35 * v + 1; k += 0.5)
           if (s.surfaceAt(s.z + k) < s.base - 0.05) {
-            if (s.surfaceAt(s.z + k + 5) > 3 && k > 0.35 * v - 1.5) s.input("jump");
+            if (s.surfaceAt(s.z + k + 5) > 3 && k > 1) s.input("jump"); // headless runs at a few fps: jump as soon as the gap is in range
             break;
           }
       }
@@ -61,6 +64,7 @@ test("train-top section, start to finish", async ({ page }) => {
     await at(page, dz);
     await page.screenshot({ path: `${DIR}/train-${name}.jpg`, type: "jpeg", quality: 82 });
   }
+  console.log("LOG", JSON.stringify(await page.evaluate(() => (window as any).__log)));
   // the drop back to the track at the end
   await page.waitForFunction(() => { const s = (window as any).__sim; const st = s.stages[s.stages.length - 1]; return s.z > st.z1 - 4; }, null, { timeout: 240_000, polling: 50 });
   await page.screenshot({ path: `${DIR}/train-7-drop.jpg`, type: "jpeg", quality: 82 });

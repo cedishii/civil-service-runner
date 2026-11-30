@@ -126,9 +126,82 @@ function wheels(g: THREE.Group, len: number) {
   g.add(box(dark(), W - 0.25, 0.3, len - 0.4, 0, 0.7, 0));
 }
 
+
+/**
+ * Modern trains for Neon City, with FLAT roofs: the roof deck is exactly 3.2 m up, where the
+ * simulation's roof surface is, so a runner up there stands right on it. The centre of the roof is a
+ * clear walkway (a darker anti-slip deck with yellow edge lines); air-conditioning pods, cable trays
+ * and a pantograph sit along the edges. Each district has its own livery; the Freight Yards run
+ * container flatcars, whose container tops are flat at 3.2 m too.
+ */
+const LIVERY: Record<string, { body: string; stripe: string; band: string }> = {
+  rail: { body: "#eef0f4", stripe: "#2a6ab0", band: "#ffd21f" },
+  chinatown: { body: "#b8261e", stripe: "#d4a017", band: "#ffe8a0" },
+  downtown: { body: "#c9ced8", stripe: "#e84ab0", band: "#5ff0dc" },
+  metro: { body: "#c9ced8", stripe: "#2fc4c4", band: "#2fc4c4" },
+};
+export const ROOF_TOP = 3.2;
+function modernCar(g: THREE.Group, len: number, look: string, front: boolean) {
+  const lv = LIVERY[look] ?? LIVERY.rail!;
+  const body = mat(`mb-${look}`, () => new THREE.MeshStandardMaterial({ color: lv.body, metalness: 0.55, roughness: 0.35 }));
+  const stripe = mat(`ms-${look}`, () => new THREE.MeshStandardMaterial({ color: lv.stripe, roughness: 0.4 }));
+  const lit = mat("m-lit", () => new THREE.MeshStandardMaterial({ color: "#fff4d0", emissive: "#ffe6a8", emissiveIntensity: 1.3 }));
+  const deck = mat("m-deck", () => new THREE.MeshStandardMaterial({ color: "#4a4f58", roughness: 0.95 }));
+  const edge = mat("m-edge", () => new THREE.MeshStandardMaterial({ color: "#ffd21f", roughness: 0.6 }));
+  const gear = mat("m-gear", () => new THREE.MeshStandardMaterial({ color: "#8a9099", metalness: 0.6, roughness: 0.4 }));
+  g.add(box(dark(), W - 0.1, 0.45, len, 0, 1.0, 0)); // underframe skirt
+  g.add(box(body, W, 2.0, len, 0, 2.15, 0)); // body: 1.15 .. 3.15
+  g.add(box(deck, W, 0.05, len, 0, ROOF_TOP - 0.025, 0)); // flat roof deck, top at 3.2
+  for (const x of [-0.62, 0.62]) g.add(box(edge, 0.06, 0.012, len - 0.3, x, ROOF_TOP + 0.006, 0));
+  for (const sd of [-1, 1]) {
+    // cable trays and AC pods along the roof edges, leaving the walkway clear
+    g.add(box(gear, 0.14, 0.12, len - 0.4, sd * 0.88, ROOF_TOP + 0.06, 0));
+    g.add(box(gear, 0.32, 0.26, 1.4, sd * 0.8, ROOF_TOP + 0.13, -len / 2 + 1.2));
+    // livery: a stripe, a band of lit windows, doors
+    g.add(box(stripe, 0.03, 0.24, len, sd * (W / 2 + 0.01), 1.45, 0));
+    g.add(box(stripe, 0.03, 0.08, len, sd * (W / 2 + 0.01), 3.0, 0));
+    for (let z = -len / 2 + 0.9; z < len / 2 - 0.6; z += 1.3) g.add(box(lit, 0.03, 0.55, 0.95, sd * (W / 2 + 0.02), 2.35, z));
+    for (const z of [-len / 4, len / 4]) g.add(box(dark(), 0.04, 1.65, 1.0, sd * (W / 2 + 0.025), 1.98, z));
+  }
+  if (front) {
+    g.add(box(dark(), W - 0.25, 0.85, 0.05, 0, 2.45, -len / 2 - 0.02)); // windscreen
+    g.add(box(stripe, W, 0.3, 0.05, 0, 1.55, -len / 2 - 0.025));
+    for (const x of [-0.62, 0.62]) g.add(box(lit, 0.3, 0.16, 0.05, x, 1.35, -len / 2 - 0.03));
+    // a folded pantograph at the front edge of the roof
+    g.add(box(gear, 0.06, 0.06, 1.4, 0.7, ROOF_TOP + 0.08, -len / 2 + 2.2));
+  }
+}
+function freightCar(g: THREE.Group, len: number, rng: Rng) {
+  const deck = mat("f-deck", () => new THREE.MeshStandardMaterial({ color: "#3a3d44", metalness: 0.5, roughness: 0.6 }));
+  g.add(box(deck, W, 0.18, len, 0, 1.06, 0));
+  const colours = ["#c2412f", "#1f8a8a", "#d9822b", "#2f5fb8", "#6b8a2f", "#8a8a8a"];
+  const c = colours[Math.floor(rng.next() * colours.length)]!;
+  const cm = mat(`f-${c}`, () => new THREE.MeshStandardMaterial({ color: c, metalness: 0.35, roughness: 0.6, map: ridges() }));
+  g.add(box(cm, W - 0.04, ROOF_TOP - 1.15, len - 0.3, 0, (ROOF_TOP + 1.15) / 2, 0, [len / 2.4, 1])); // container: flat top at 3.2
+  g.add(box(deck, W - 0.02, 0.06, len - 0.28, 0, ROOF_TOP - 0.03, 0));
+  for (const sd of [-1, 1]) g.add(box(mat("f-door", () => new THREE.MeshStandardMaterial({ color: "#d0d0d0", metalness: 0.7, roughness: 0.3 })), 0.03, 1.8, 0.05, sd * (W / 2 - 0.02), 2.2, -len / 2 + 0.2));
+}
+const ridges = () =>
+  tex("ridges", (g, s) => {
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 8) {
+      g.fillStyle = "rgba(0,0,0,0.22)";
+      g.fillRect(x, 0, 3, s);
+    }
+  });
+const MODERN = new Set(["rail", "chinatown", "downtown", "metro"]);
 function carriage(lib: AssetLibrary, section: string, len: number, rng: Rng, front: boolean): THREE.Group {
   const g = new THREE.Group();
   wheels(g, len);
+  if (MODERN.has(section)) {
+    modernCar(g, len, section, front);
+    return g;
+  }
+  if (section === "yards") {
+    freightCar(g, len, rng);
+    return g;
+  }
   const sidesWindows = (y: number, color: THREE.Material) => {
     for (let z = -len / 2 + 1.2; z < len / 2 - 0.8; z += 1.5) {
       for (const s of [-1, 1]) {
@@ -269,7 +342,12 @@ function assembleTrain(lib: AssetLibrary, section: string, len: number, id: numb
     const c = carriage(lib, section, cl, rng, i === 0);
     c.position.z = -len / 2 + cl / 2 + i * (cl + gap);
     out.add(c);
-    if (i < n - 1) out.add(box(dark(), 0.3, 0.25, gap + 0.4, 0, 0.95, c.position.z + cl / 2 + gap / 2));
+    if (i < n - 1) {
+      out.add(box(dark(), 0.3, 0.25, gap + 0.4, 0, 0.95, c.position.z + cl / 2 + gap / 2));
+      // a gangway bellows joins the cars into one train (its top sits just under the roof line)
+      if (MODERN.has(section)) out.add(box(dark(), W - 0.3, 1.9, gap + 0.1, 0, 2.1, c.position.z + cl / 2 + gap / 2));
+      else if (section === "yards") out.add(box(dark(), 0.5, 0.2, gap + 0.4, 0, 1.06, c.position.z + cl / 2 + gap / 2));
+    }
   }
   if (moving) {
     // oncoming: bright headlamps so it reads from far away

@@ -2,6 +2,26 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-02
+
+### Added
+- **Districts of Neon City:** a run travels through the Rail District, Chinatown, the Freight Yards and Downtown in its own shuffled order (never the same district twice in a row), 520 m each, plus the underground. Each district has its own buildings, obstacles, trains, light and sound, and its own gameplay:
+  - **Rail District:** apartment blocks, overhead power lines, retaining walls, stations with platforms, canopies and commuters, billboards, trains passing on other lines.
+  - **Chinatown:** shophouses in red, jade and ochre with upturned eaves and neon signs, strings of lanterns swaying across the line, market stalls with steam, a ceremonial gate. Obstacles are delivery carts, festival arches and market stalls. Far fewer trains.
+  - **Freight Yards:** sawtooth warehouses, container stacks, silos, a gantry crane, steam vents, freight passing. Obstacles are pallets, pipe bundles, overhead pipe racks and containers. The most trains, as container freight.
+  - **Downtown:** an elevated railway on a viaduct above streets with moving traffic, glass towers with blinking aircraft lights, animated billboards.
+- **Transitions:** the two stretches before a district show what's coming (lanterns, containers, power lines), the boundary has an entrance (Chinatown's gate, the yard gantry, the viaduct's abutment), and the light blends across 90 m.
+- **District soundscapes:** each district (and the underground and the ruins) has its own background sound under the music: trains and station chimes, market murmur with bicycle bells and plucked strings, machinery and clanks, traffic and horns far below, tunnel ventilation with echoes, insects and birds. One-off sounds are randomised and placed left or right; scenes crossfade over about 3 s; underground is muffled and echoing. Built in the browser from noise, oscillators, a plucked-string model and CC0 samples.
+
+### Changed
+- **Modern trains with flat roofs:** commuter and metro cars whose roof deck is exactly at the simulation's 3.2 m roof height. There's a clear walkway with yellow edge lines down the middle, AC pods and cable trays along the edges, gangway bellows joining a train's carriages, and real gaps between cars. Each district has its own livery; Freight Yards trains are container flatcars, flat-topped at 3.2 m.
+- **Route shape:** the constant globe bend and endless sway are replaced by a seeded route keyed to distance: mostly straights, gentle left and right turns, the odd long curve, downhill and uphill stretches and short dips, blended over about 60 m, with a slight camera roll into turns.
+- **Slimmer characters:** narrower torso and limbs, longer legs, smaller head.
+- **Power lines** sit above the camera even on train roofs.
+
+### Performance
+- City at Balanced: 99k triangles and 167 draw calls per frame (was about 290k and 240).
+
 ## [0.14.0] - 2026-12-02
 
 ### Added

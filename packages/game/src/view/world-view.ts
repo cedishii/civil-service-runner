@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { GameMode, Junction, RunSimulation, SimEvent } from "../sim/simulation";
 import type { Entity } from "../sim/track";
 import { JUMP_SEC, SLIDE_SEC, laneX } from "../sim/constants";
-import { CURVE, TEXTURE, curveObject } from "./curve";
+import { CURVE, RouteProfile, TEXTURE, curveObject } from "./curve";
 import { Rng } from "../sim/rng";
 import { KIT, bake, place, type AssetLibrary, type CharacterRig, type PoseOffsets } from "./assets";
 import { buildCloud, buildIsland } from "./scenery";
@@ -11,7 +11,8 @@ import { buildCityTile } from "./city-scenery";
 import { buildObstacle } from "./obstacles";
 import { buildDebris, buildRamp, buildRoofEquipment } from "./barricades";
 import { buildUndergroundTile, type UndergroundKind } from "./underground";
-import { mixPalette } from "./sections";
+import { buildDistrictTile, type DistrictId, type DistrictTileKind } from "./districts";
+import { mixPalette, setCityDistricts } from "./sections";
 import { buildTrain } from "./trains";
 import { Birds, animateLive, animateShared } from "./living";
 import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type Palette, type TileKind } from "./sections";
@@ -22,6 +23,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 const SLOTS = 5;
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.7, roughness: 0.28, emissive: 0x8a5200, emissiveIntensity: 0.35 });
+type TileSpec = { section: string; variant: number; kind: TileKind; key: string; underground?: UndergroundKind; district?: { id: DistrictId; kind: DistrictTileKind; prev?: DistrictId; next?: DistrictId } };
 const CHAR_SCALE = 2.6;
 /** inside the metro: dark, warm pools of light, short haze */
 const UNDERGROUND: Palette = { top: "#141019", horizon: "#2a2030", bottom: "#0e0b12", sun: "#ffd9a0", sunDir: new THREE.Vector3(0.2, 0.9, 0.3).normalize(), hemiSky: 0xffe0b8, hemiGround: 0x2a2030, sunIntensity: 0.25, hemiIntensity: 1.25, fogNear: 22, fogFar: 120, exposure: 1.2 }; // a touch smaller than before so obstacles read taller
@@ -90,6 +92,7 @@ export class WorldView {
   private time = 0;
   private camX = 0;
   private camBase = 0;
+  private route!: RouteProfile;
   private shake = 0;
   private wasJumping = false;
   private squash = 0;
@@ -131,6 +134,10 @@ export class WorldView {
 
   constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string, mode: GameMode = "city") {
     this.quality = quality;
+    // the ruins already turn at corners, so their route bends more gently
+    this.route = new RouteProfile(sim.seed, mode === "temple" ? 0.6 : 1);
+    // the city's areas follow this run's district order
+    setCityDistricts(mode === "city" ? (z) => sim.districtAt(z) : null);
     this.mode = mode;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance" });
     // A fixed, sharp render resolution per preset. (It used to drop to 0.6x the CSS size whenever a
@@ -437,8 +444,9 @@ export class WorldView {
     if ((this.frameNo++ & 127) === 0) curveObject(this.scene);
     this.perf.maxCurveMs = Math.max(this.perf.maxCurveMs, performance.now() - tCurve);
     // stronger rolling world: the road visibly falls away over the crest and swings left and right
-    const lateral = this.mode === "temple" ? 0.0006 : 0.0015;
-    CURVE.value.set(0.0019 + 0.0008 * Math.sin(this.time * 0.045) + 0.0004 * Math.sin(this.time * 0.11), lateral * Math.sin(this.time * 0.033) + lateral * 0.4 * Math.sin(this.time * 0.09));
+    // the route's shape: straights, gentle turns, slopes and dips, keyed to distance (see RouteProfile)
+    const [down, side] = this.route.at(pz);
+    CURVE.value.set(down, side);
     animateShared(this.time);
     for (const slot of this.slots) for (const o of slot.live) animateLive(o, this.time);
     for (const o of this.liveEntities) animateLive(o, this.time);
@@ -507,6 +515,8 @@ export class WorldView {
       const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(sim.x, 1.5, pz), new THREE.Vector3(this.camX * 0.8, CAM_LOOK_Y, pz + CAM_AHEAD), k);
       this.camera.lookAt(look);
     }
+    // lean slightly into the route's turns
+    this.camera.rotateZ(-CURVE.value.y * 18);
     const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.25 + (sim.boardActive ? 2 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
@@ -907,7 +917,7 @@ export class WorldView {
   }
 
   /** Which area, look and kind of stretch goes at tile index idx. */
-  private tileSpec(idx: number): { section: string; variant: number; kind: TileKind; key: string; underground?: UndergroundKind } {
+  private tileSpec(idx: number): TileSpec {
     const section = sectionFor(this.mode, idx).id;
     // underground stretches: portal, bores and a station, each tunnel in its own colours
     if (this.mode === "city") {
@@ -931,15 +941,25 @@ export class WorldView {
       else if (ahead) kind = ahead.dir === "left" ? "approach-left" : "approach-right";
     }
     if (kind === "normal" && idx > 0 && idx % SECTION_TILES === 0) kind = "gate";
+    if (this.mode === "city") {
+      // districts: an entrance at each boundary, hints of the next district in the two stretches before it
+      const into = idx % SECTION_TILES;
+      const dk: DistrictTileKind = kind === "gate" ? "entrance" : into >= SECTION_TILES - 2 ? "approach" : "normal";
+      const n = this.quality === "low" ? 3 : 6;
+      const variant = (Math.imul(idx + 7, 0x9e3779b1) >>> 0) % n;
+      const prev = dk === "entrance" ? sectionFor(this.mode, idx - 1).id : "";
+      const next = dk === "approach" ? sectionFor(this.mode, idx + (SECTION_TILES - into)).id : "";
+      return { section, variant, kind, key: `dist:${section}:${variant}:${dk}:${prev}:${next}`, district: { id: section as DistrictId, kind: dk, prev: (prev || undefined) as DistrictId | undefined, next: (next || undefined) as DistrictId | undefined } };
+    }
     const n = this.quality === "low" ? 2 : 4;
     const variant = (Math.imul(idx + 7, 0x9e3779b1) >>> 0) % n;
     return { section, variant, kind, key: `${section}:${variant}:${kind}` };
   }
 
-  private tileFor(spec: { section: string; variant: number; kind: TileKind; key: string; underground?: UndergroundKind }): THREE.Group {
+  private tileFor(spec: TileSpec): THREE.Group {
     let t = this.tiles.get(spec.key);
     if (!t) {
-      t = spec.underground ? buildUndergroundTile(spec.underground, spec.variant) : this.mode === "temple" ? buildTempleTile(this.lib, spec.section, spec.variant, spec.kind, this.quality) : buildCityTile(this.lib, spec.section, spec.variant, spec.kind, this.quality);
+      t = spec.underground ? buildUndergroundTile(spec.underground, spec.variant) : spec.district ? buildDistrictTile(spec.district.id, spec.variant, spec.district.kind, this.quality, spec.district) : this.mode === "temple" ? buildTempleTile(this.lib, spec.section, spec.variant, spec.kind, this.quality) : buildCityTile(this.lib, spec.section, spec.variant, spec.kind, this.quality);
       // the town's buildings (one baked kit mesh per stretch, ~8k triangles) only receive shadows:
       // drawing them into the shadow map as well doubled the GPU work for shadows nobody sees
       if (this.mode !== "temple")

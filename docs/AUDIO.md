@@ -48,6 +48,10 @@ The samples load in the background when a mode starts (about 1 s); the countdown
 
 `ART_QA=1 npx playwright test apps/client/e2e/audio-qa.spec.ts` renders each mode through a whole escalating run (two phrases per level), reports loudness, peaks, band balance and the instruments heard per level, and writes `test-results/art/soundtrack-<mode>.wav` to listen to. See TESTING.md for the latest numbers.
 
+## District soundscapes
+
+`apps/client/src/lib/ambience.ts`: each place has a background soundscape under the music (Rail District, Chinatown, Freight Yards, Downtown, the underground, and the ruins' jungle). They're built in the browser from noise beds, hums, a plucked-string model and CC0 samples (footsteps, metal clanks), with randomised one-off events placed left or right (passing trains, station chimes, bicycle bells, horns, clanks, reversing beeps, cars, birds). The run screen picks the scene from where the runner is, and scenes crossfade over about 3 s. Underground, the sound is muffled (lowpass) and echoing (a long convolution reverb). Phones get fewer layers.
+
 ## Sound effects
 
 All effects are by Kenney (CC0), in `apps/client/public/audio/sfx/`. At most 3 copies of a sound play at once, and coins are throttled and rise in pitch through a streak, so nothing smears.

@@ -40,7 +40,7 @@ import {
 } from "./constants";
 import { Rng } from "./rng";
 import { OBSTACLE_BOUNDS, TrackGenerator, halfDepth, type Entity, type ObstacleKind } from "./track";
-import { buildTrainTop, floorAt, type Stage } from "./stages";
+import { DISTRICT_LEN, TRAIN_BIAS, buildTrainTop, districtOrder, floorAt, type District, type Stage } from "./stages";
 
 const GRAVITY = 30;
 
@@ -146,6 +146,13 @@ export class RunSimulation {
   base = 0;
   /** falling speed while dropping off a roof or into a gap (null when standing or jumping) */
   private fallV: number | null = null;
+  /** the order of districts this run travels through (each DISTRICT_LEN metres) */
+  readonly districts: District[];
+  /** which district a point of the track is in */
+  districtAt(z: number): District {
+    const i = Math.max(0, Math.floor(z / DISTRICT_LEN));
+    return this.districts[i % this.districts.length]!;
+  }
   /** the stages this run passes through (street between them) */
   stages: Stage[] = [];
   private nextStageZ = 450;
@@ -207,6 +214,7 @@ export class RunSimulation {
     this.provider = opts.provider;
     this.track = new TrackGenerator(opts.seed);
     this.rng = new Rng(opts.seed + ":director");
+    this.districts = districtOrder(new Rng(opts.seed + ":districts"));
     this.spacing = opts.encounterSpacing === undefined ? [220, 320] : opts.encounterSpacing;
     this.calmMode = opts.calmMode ?? false;
     this.walletForRevive = opts.startQuills ?? 0;
@@ -750,7 +758,10 @@ export class RunSimulation {
         this.placeEncounter();
         this.nextEncounterZ = this.track.cursor + this.rng.int(this.spacing[0], this.spacing[1]);
       } else {
-        if (this.mode === "city") this.track.pace = paceAt(this.track.cursor);
+        if (this.mode === "city") {
+          this.track.pace = paceAt(this.track.cursor);
+          this.track.trainBias = TRAIN_BIAS[this.districtAt(this.track.cursor)];
+        }
         this.entities.push(...this.track.chunk(tierAt(this.track.cursor)));
       }
     }
@@ -787,6 +798,8 @@ export class RunSimulation {
   /** QA: starts the next stage right ahead of the runner */
   stageNow(kind: "trainTop" | "tunnel") {
     this.entities = this.entities.filter((e) => e.z < this.z + 15);
+    this.encounters = this.encounters.filter((e) => e.z < this.z);
+    if (this.spacing) this.nextEncounterZ = this.z + 600;
     this.track.cursor = this.z + 25;
     this.track.lastBlockerEnd = this.track.lastActionZ = this.z;
     this.forceStage = kind;
