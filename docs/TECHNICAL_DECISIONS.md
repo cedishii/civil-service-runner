@@ -40,6 +40,7 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 | TD-030 | World areas per mode (view-only), lazily built tiles by area/kind, 3D lobby with an activity scheduler, layered intensity music | Accepted |
 | TD-031 | Trains as a long obstacle kind with a length; town pacing; gated start countdown; louder mastered music | Accepted |
 | TD-032 | Trimmed chunks with safe seams and reachability checks; curved-world shader; visual-only tricks; anti-farming question rotation | Accepted |
+| TD-033 | Clean-synthesis soundtrack with song form, recorded CC0 jingles, accumulation-free pose layer, launch splash and audio unlock, themed design system | Accepted |
 
 ---
 
@@ -290,3 +291,12 @@ On 2026-11-29 the owner approved all recommendations; TD-002–TD-018 are **Acce
 - **Curved world:** `view/curve.ts` patches each material's vertex shader (shared uniform, capped at 140 m): y −= k·z², x += b·z², with slow drifts of k and b for rises, dips and bends. Shadows and the sky stay flat. Visual only.
 - **Tricks and riding:** chosen on jump/slide events and applied as rotations about the hips after the simulated pose; the board stance adjusts bones after the mixer. Proportions (longer legs) are re-applied after each mixer update only to freshly written values (the clips animate bone scale).
 - **Questions:** `buildSession({ game: true, avoid })` randomises within priority groups and draws fresh items from the whole pool; the run remembers the last 3 runs' questions on the device; `SessionProvider` sets `rewardScale` (0.2 for questions answered correctly in the last 24 h), which the sim applies to coin rewards. The fallback pool is shuffled.
+
+## TD-033: Audio rebuild, pose layer, launch and theme
+
+- **Date:** 2026-12-01 · **Status:** Accepted (owner: audio sounded distorted and repetitive, a leg spun like a water wheel on the board, no loading screen, sound only after a tap, question panel blocked the lanes, other screens felt generic)
+- **Audio:** the score's waveshaper saturation and low sawtooth bass/brass caused the buzzy tone; the new scores use sines/triangles/FM and filtered saws only in mid registers, a tone-shaping highpass and shelf, no distortion. A 64-bar form and 16-bar phrases replace 4-bar loops. Measured offline at the default volume: Ruins −21 → −13.4 dB RMS, town −19.4 → −15 dB, menu −15.8 dB, peaks ≤ 0.84. Effects: cleaner Kenney samples at natural pitch, a per-sound voice cap of 3, a coin throttle with a rising streak; Kenney Music Jingles (CC0) for cues.
+- **Pose layer:** `proportionsFor` remembers what the mixer last wrote per bone and rebuilds pose = mixer value + shape + offsets each frame, so offsets never compound (the board leg offset used to accumulate when the idle clip didn't rewrite the leg). Hip swing is limited to ±0.85 rad.
+- **Launch:** an inline splash in index.html, then a React splash until storage, fonts and lobby assets are ready (capped at 2.5 s). Browsers require a gesture for audio; the Android app disables `mediaPlaybackRequiresUserGesture`; on the web a "Tap for sound" chip shows until the context runs.
+- **Gate panel:** compact, with "Got it" and auto-minimise after 3.5–7 s (by word count) to a letter chip that reopens on tap.
+- **Theme:** `theme.css` restyles shared classes (card, btn, field, chip, overlay, headers) and `body[data-screen]` gives each section its own palette and motif.

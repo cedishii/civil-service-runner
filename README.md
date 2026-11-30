@@ -61,4 +61,4 @@ docs/                project knowledge base
 
 All project knowledge lives in [docs/](docs/README.md).
 
-License: All rights reserved (see LICENSE). Bundled third-party content keeps its own licence: questions (`packages/content/vendor/mrph/LICENSE`, MIT) 3D models (Fantasy Town, Platformer, Nature, Castle, Pirate, Furniture, Mini Characters kits) and sound effects by Kenney (`art/sources/kenney/*/License.txt`, `apps/client/public/audio/sfx/LICENSE-kenney.txt`, CC0). Music is generated in code unless you add your own files (see docs/AUDIO.md).
+License: All rights reserved (see LICENSE). Bundled third-party content keeps its own licence: questions (`packages/content/vendor/mrph/LICENSE`, MIT) 3D models (Fantasy Town, Platformer, Nature, Castle, Pirate, Furniture, Mini Characters kits), sound effects and music jingles by Kenney (`art/sources/kenney/*/License.txt`, `apps/client/public/audio/sfx/LICENSE-kenney.txt`, CC0). Music is generated in code unless you add your own files (see docs/AUDIO.md).

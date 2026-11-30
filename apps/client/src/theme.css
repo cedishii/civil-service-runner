@@ -1,0 +1,80 @@
+/* =====================================================================================
+   GAME THEME: one design language across every screen (panels, buttons, headers, fields),
+   with a distinct identity per section. Readability first: high contrast, roomy touch targets.
+   ===================================================================================== */
+body { background: radial-gradient(140% 90% at 50% -10%, #3b2f66 0%, #241c3d 55%, #17122b 100%) fixed; }
+.screen { position: relative; }
+.screen > h1:first-of-type, .screen > .row.spread:first-child h1 {
+  position: relative; display: inline-block; padding: 6px 18px 8px; margin: 4px 0 16px; border-radius: 12px;
+  background: linear-gradient(180deg, #8b6cff, #6a4fe0); border: 2px solid #120e22;
+  box-shadow: inset 0 2px 0 #ffffff44, 0 4px 0 #3a2a8a, 0 8px 16px #0006;
+  color: #fff; -webkit-text-stroke: 0.6px #241a33; text-shadow: 0 2px 0 #241a33; transform: rotate(-1deg);
+}
+.screen h2 { font-family: var(--font-display); color: #ffd27a; text-shadow: 0 2px 0 #0008; letter-spacing: 0.02em; }
+.card {
+  background: linear-gradient(180deg, #33295a 0%, #261e46 100%); border: 2px solid #120e22; border-radius: 16px;
+  box-shadow: inset 0 2px 0 #ffffff1a, 0 4px 0 #0007; animation: card-in 0.25s ease both;
+}
+.card .card { box-shadow: inset 0 2px 0 #ffffff12; }
+@keyframes card-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.btn { border: 2px solid #120e22; border-radius: 14px; font-family: var(--font-display); font-weight: 700; box-shadow: inset 0 2px 0 #ffffff33, 0 4px 0 #0008; transition: transform 0.08s ease, box-shadow 0.08s ease; }
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 #ffffff33, 0 1px 0 #0008; }
+.btn.primary { background: linear-gradient(180deg, #fff1a8 0%, #ffd23f 45%, #f2a72e 100%); color: #3a2200; box-shadow: inset 0 2px 0 #fff8, 0 4px 0 #8a4a00; }
+.btn.teal { background: linear-gradient(180deg, #8ff7e0, #2fc59a); color: #0d3a2c; box-shadow: inset 0 2px 0 #fff8, 0 4px 0 #1b8a68; }
+.btn.ghost { background: linear-gradient(180deg, #3b2f66, #2a2150); color: #fff; }
+.btn:not(.primary):not(.teal):not(.ghost) { background: linear-gradient(180deg, #4a3d80, #34295e); color: #fff; }
+.field, select.field, input.field, textarea.field { background: #160f2b; border: 2px solid #3d3170; border-radius: 12px; color: #fff; box-shadow: inset 0 2px 4px #0006; }
+.field:focus { outline: 3px solid #ffd27a88; border-color: #ffd27a; }
+.chip { border: 2px solid #120e22; font-family: var(--font-display); box-shadow: 0 2px 0 #0006; }
+.bar { background: #120e22; border: 2px solid #0a0816; border-radius: 999px; }
+.bar > span { background: repeating-linear-gradient(-45deg, #59cd90 0 10px, #7fe0a8 10px 20px); }
+.lbl { font-family: var(--font-display); color: #c9bfff; }
+
+/* overlays (pause, dialogs, results pop-ups): a themed panel that pops in */
+.overlay { background: #0c0a18c8; backdrop-filter: blur(3px); }
+.overlay > .card, .overlay > div > .card {
+  border: 3px solid #120e22; border-radius: 22px; box-shadow: inset 0 3px 0 #ffffff22, 0 8px 0 #0008, 0 20px 40px #000a;
+  animation: pop-in 0.28s cubic-bezier(.2,1.4,.4,1) both;
+}
+@keyframes pop-in { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: none; } }
+.overlay h2, .overlay h1 { font-family: var(--font-display); color: #fff; text-shadow: 0 3px 0 #241a33; }
+
+/* question cards (practice, mistakes, checkpoints) read like parchment */
+.qcard { border: 3px solid #120e22; border-radius: 20px; box-shadow: inset 0 3px 0 #fff8, 0 6px 0 #0008; }
+.choice { border-radius: 14px; border-width: 2px; transition: transform 0.08s ease; }
+.choice:active { transform: scale(0.98); }
+
+/* ---- per-section identity ---- */
+/* shop: a market stall under a striped awning */
+body[data-screen="shop"] .screen::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(64px + var(--safe-top)); pointer-events: none; opacity: 0.92;
+  background: repeating-linear-gradient(90deg, #e5484d 0 34px, #fff3dc 34px 68px);
+  -webkit-mask: radial-gradient(18px 12px at 17px 100%, #0000 98%, #000) 0 0 / 34px 100% repeat-x;
+          mask: radial-gradient(18px 12px at 17px 100%, #0000 98%, #000) 0 0 / 34px 100% repeat-x;
+}
+body[data-screen="shop"] .screen { padding-top: calc(80px + var(--safe-top)); background: linear-gradient(180deg, #3a2a20 0%, #241c3d 40%); }
+body[data-screen="shop"] .card { background: linear-gradient(180deg, #4a3428, #2e2238); border-color: #1a100c; }
+
+/* progress & stats: a hall of records in gold */
+body[data-screen="progress"] .screen { background: radial-gradient(120% 50% at 50% 0%, #4a3a1a 0%, #241c3d 60%); }
+body[data-screen="progress"] .screen > h1:first-of-type { background: linear-gradient(180deg, #ffd56a, #e8901f); color: #3a2200; text-shadow: 0 2px 0 #fff6; -webkit-text-stroke: 0; box-shadow: inset 0 2px 0 #fff8, 0 4px 0 #8a4a00, 0 8px 16px #0006; }
+body[data-screen="progress"] .card { border-color: #2a1d08; box-shadow: inset 0 2px 0 #ffd27a22, 0 4px 0 #0007; }
+body[data-screen="progress"] .big { color: #ffd23f; text-shadow: 0 3px 0 #8a4a00; }
+
+/* study sets: a library of warm wood */
+body[data-screen="reviewers"] .screen, body[data-screen="reviewer"] .screen, body[data-screen="import"] .screen { background: linear-gradient(180deg, #2c1f18 0%, #241c3d 55%); }
+body[data-screen="reviewers"] .card, body[data-screen="reviewer"] .card { background: linear-gradient(180deg, #3d2c22, #2a2032); border-left: 6px solid #8a5a33; }
+body[data-screen="reviewers"] .screen > h1:first-of-type, body[data-screen="reviewer"] .screen > h1:first-of-type { background: linear-gradient(180deg, #59cd90, #2f9a6a); box-shadow: inset 0 2px 0 #ffffff44, 0 4px 0 #1b5a40, 0 8px 16px #0006; }
+
+/* profile & settings: a sky-blue badge */
+body[data-screen="profile"] .screen { background: radial-gradient(120% 50% at 50% 0%, #1f3f6b 0%, #241c3d 60%); }
+body[data-screen="profile"] .screen > h1:first-of-type { background: linear-gradient(180deg, #6fc3ff, #3a7fd8); box-shadow: inset 0 2px 0 #ffffff44, 0 4px 0 #1f4a8a, 0 8px 16px #0006; }
+
+/* practice, flashcards, mistakes: a calm chalkboard green for focus; mock exam: warm and serious */
+body[data-screen="practice"] .app, body[data-screen="practice"] .screen { background: radial-gradient(120% 60% at 50% 0%, #1f3a32 0%, #17202b 70%); }
+body[data-screen="mock"] .app, body[data-screen="mock"] .screen { background: radial-gradient(120% 60% at 50% 0%, #3a2a1f 0%, #17122b 70%); }
+
+/* play: mode cards on a twilight sky */
+body[data-screen="play"] .screen { background: radial-gradient(120% 60% at 50% 0%, #5b3f8f 0%, #241c3d 65%); }
+
+@media (prefers-reduced-motion: reduce) { .card, .overlay > .card { animation: none; } }

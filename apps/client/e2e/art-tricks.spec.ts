@@ -31,8 +31,8 @@ test("tricks", async ({ page }) => {
   await page.getByText("Daily goal").waitFor();
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Start run" }).click();
-  await page.locator(".intro").waitFor({ timeout: 90_000 });
-  await page.locator(".intro").waitFor({ state: "detached", timeout: 90_000 });
+  await page.locator("canvas").waitFor({ timeout: 90_000 });
+  await page.waitForFunction(() => (window as any).__sim?.z > 3, null, { timeout: 120_000 });
   await page.evaluate(() => setInterval(() => { const s = (window as any).__sim; if (s) { s.shield = true; s.encounters = []; } }, 50));
   for (let i = 0; i < 4; i++) await freezeAfter(page, "jump", "s.y > 1.6", `jump-${i}`);
   for (let i = 0; i < 3; i++) await freezeAfter(page, "slide", "s.sliding && s.slideT > 0.3", `slide-${i}`);

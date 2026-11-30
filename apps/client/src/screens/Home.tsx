@@ -13,6 +13,11 @@ type Mode = "city" | "temple";
 const MODE_NAME: Record<Mode, string> = { city: "Sky Town Dash", temple: "Ruins Run" };
 const modelUrl = (model: string) => `${import.meta.env.BASE_URL}assets/characters/${model}.glb`;
 
+/** Starts loading the lobby world during the splash so the home screen appears complete. */
+export function preloadLobby(): Promise<unknown> {
+  return lobbyAssets(characterModel(store.state.profile.equipped));
+}
+
 // the lobby world is loaded once per character and kept while the app runs
 let lobbyLib: { model: string; lib: Promise<AssetLibrary> } | null = null;
 function lobbyAssets(model: string): Promise<AssetLibrary> {
@@ -87,6 +92,13 @@ export function Home({ nav }: { nav: Nav }) {
   };
   // START (or tapping the scene) opens the mode picker; a run only starts from there
   const [picking, setPicking] = useState(false);
+  // browsers only allow audio after a tap: say so clearly instead of seeming silent
+  const [soundOn, setSoundOn] = useState(() => audio.running);
+  useEffect(() => {
+    if (soundOn) return;
+    const id = setInterval(() => audio.running && setSoundOn(true), 400);
+    return () => clearInterval(id);
+  }, [soundOn]);
   const play = () => setPicking(true);
   const start = (m: Mode) => {
     setMode(m);
@@ -151,6 +163,11 @@ export function Home({ nav }: { nav: Nav }) {
             {last && <button className="rail-btn" onClick={() => nav({ name: "plan", reviewerId: last.id })}><GameIcon name="map" /><span>Plan</span></button>}
           </div>
 
+          {!soundOn && (
+            <button className="sound-chip" onClick={() => { audio.unlock(); setSoundOn(true); }}>
+              🔊 Tap for sound
+            </button>
+          )}
           <div className="hud-bottom">
             <button className="start-btn" onClick={play}>
               <span className="start-label">START</span>

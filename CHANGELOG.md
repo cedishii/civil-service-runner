@@ -2,6 +2,21 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-01
+
+### Added
+- **Launch screen:** a branded splash painted instantly (no blank screen), then a progress screen while storage, fonts and the lobby load (never longer than needed, capped at 2.5 s), fading into the lobby.
+- **Audio at launch:** the Android app starts the menu music straight away; in browsers, which require a tap before any sound, a clear "Tap for sound" chip appears until audio is on.
+- **Gate panel:** compact, high on the screen, with a "Got it ✓" button; it also minimises itself after a reading time scaled to the question's length, leaving a small chip with the answer letters (tap to read again).
+- **Visual identity everywhere:** one game design language (panels, chunky buttons, ribbon headers, fields, pop-in dialogs) with a look per section: a market awning in the shop, a gold hall of records in Progress, a wooden library for study sets, sky blue for the profile, chalkboard green for practice.
+
+### Changed
+- **Soundtrack rebuilt:** clean synthesis with no saturation (the source of the distorted, buzzy tone), a 64-bar song form per track (intro, A, B, breakdown, build, drop) with 16-bar melodies, a sine-based bass instead of low sawtooths, FM bells and soft leads, mid-register horns, short group shouts instead of buzzing chants. Renders at about half the CPU.
+- **Sound effects remapped** to cleaner samples at natural pitch (nothing pitched down), coin chimes that rise through a streak and never smear, at most 3 copies of a sound at once; recorded CC0 jingles (Kenney Music Jingles) for game over, victory and GO; clean countdown ticks.
+- **Character animation:** a pose layer that never accumulates (this fixes the leg spinning like a wheel on the board), hip swing limited to a natural range, a calmer run cycle at speed, slimmer proportions (narrower torso and limbs, smaller head, longer legs).
+- **Stronger curved world:** the track visibly falls away and swings left and right.
+- **Pacing:** worst empty stretch 2.09 s in the town (test-enforced 2.1 s), 2.56 s in the ruins.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

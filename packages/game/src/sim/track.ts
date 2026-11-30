@@ -146,8 +146,8 @@ export function trimOf(tpl: ChunkTemplate): { lead: number; length: number } {
     const ends = obstacleRows.map((r) => r.dz + Math.max(0.5, ...r.items.map((i) => (i.len ?? 0) / 2)));
     const first = starts.length ? Math.min(...starts) : 0;
     const last = ends.length ? Math.max(...ends) : tpl.length;
-    const lead = moving ? 0 : Math.max(0, first - 6);
-    t = { lead, length: Math.max(12, Math.min(tpl.length, last + 8) - lead) };
+    const lead = moving ? 0 : Math.max(0, first - 5);
+    t = { lead, length: Math.max(10, Math.min(tpl.length, last + 6) - lead) };
     trims.set(tpl, t);
   }
   return t;

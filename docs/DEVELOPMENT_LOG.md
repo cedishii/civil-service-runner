@@ -2,6 +2,11 @@
 
 Significant sessions only, newest first.
 
+## 2026-12-01: audio rebuild, pose layer, launch, gate panel, theme (v0.8.0)
+
+- Causes: saturation and low sawtooths made the music buzzy; 4-bar loops felt repetitive; pitched-down samples sounded dull; a pose offset compounded every frame on the board (the "water wheel" leg in the owner's clip); no splash; browsers block audio before a gesture.
+- Rebuilt the scores (clean voices, song form), remapped effects, added recorded jingles, an accumulation-free pose layer with slimmer proportions, a launch splash with an audio unlock chip (autoplay allowed in the Android app), a compact gate panel with Got it and auto-minimise, a stronger curve, a 2.1 s pacing target and a themed design system across all screens.
+
 ## 2026-11-30 (night): density, barricades, rolling world, tricks (v0.7.0)
 
 - Causes found: templates had 15–30 m of empty run-in/run-out, two coin-only chunks could follow each other, moving-obstacle chunks kept long empty run-ins, corner run-ups were empty; questions repeated because each run took the same top due/weak items in a fixed order and nothing remembered earlier runs.

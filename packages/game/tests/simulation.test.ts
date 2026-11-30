@@ -101,7 +101,7 @@ describe("track templates", () => {
       expect(row.dz + (i.len ?? 0) / 2, tpl.name).toBeLessThanOrEqual(tpl.length - 10);
     }
   });
-  it("never leaves long empty stretches: the gap between obstacles stays under ~2.3 s of running", () => {
+  it("never leaves long empty stretches: the gap between obstacles stays under 2.1 s of running (town)", () => {
     for (const mode of ["city", "temple"] as const) {
       let worst = 0;
       let where = "";
@@ -127,7 +127,7 @@ describe("track templates", () => {
         }
       }
       console.log(mode, "worst gap", worst.toFixed(2), "s, mean", (total / count).toFixed(2), "s", where);
-      expect(worst, mode).toBeLessThan(mode === "temple" ? 3.0 : 2.3); // corners keep a clear 22 m approach
+      expect(worst, mode).toBeLessThan(mode === "temple" ? 2.6 : 2.1); // corners keep a clear 22 m approach
     }
   });
   it("town runs get trains and tighter spacing as they go; ruins runs never get trains", () => {

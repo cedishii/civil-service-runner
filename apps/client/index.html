@@ -6,9 +6,30 @@
     <meta name="theme-color" content="#14182B" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>Study Runner</title>
+    <style>
+      html, body { margin: 0; background: #241c3d; }
+      .boot-splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+        background: radial-gradient(120% 70% at 50% 100%, #ffb36b 0%, #e5675a 30%, #5b3f8f 65%, #241c3d 100%); font-family: system-ui, sans-serif; }
+      .boot-logo { font-weight: 800; font-size: 44px; color: #fff4c8; letter-spacing: 0.5px; transform: rotate(-3deg);
+        text-shadow: 0 3px 0 #e8901f, 0 6px 0 #9a4a14, 0 12px 22px #0008; -webkit-text-stroke: 1.5px #7a3a10; animation: boot-pop 0.6s cubic-bezier(.2,1.5,.4,1) both; }
+      .boot-runner { width: 180px; height: 6px; position: relative; }
+      .boot-runner span { position: absolute; width: 18px; height: 18px; top: -6px; border-radius: 50%; background: #ffd23f; box-shadow: 0 0 16px #ffd23f; animation: boot-run 1.1s ease-in-out infinite alternate; }
+      .boot-bar { width: 200px; height: 10px; border-radius: 10px; background: #0006; overflow: hidden; border: 2px solid #120e22; }
+      .boot-bar span { display: block; height: 100%; width: 30%; background: repeating-linear-gradient(-45deg, #ffcf3f 0 8px, #ffe07a 8px 16px); animation: boot-load 1.4s ease-in-out infinite; }
+      @keyframes boot-pop { from { transform: scale(0.6) rotate(-3deg); opacity: 0; } to { transform: scale(1) rotate(-3deg); opacity: 1; } }
+      @keyframes boot-run { from { left: 0; } to { left: 162px; } }
+      @keyframes boot-load { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- painted instantly, before any script loads: no blank screen on launch -->
+      <div class="boot-splash">
+        <div class="boot-logo">Study Runner</div>
+        <div class="boot-runner"><span></span></div>
+        <div class="boot-bar"><span></span></div>
+      </div>
+    </div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

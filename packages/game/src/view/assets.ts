@@ -10,35 +10,60 @@ export interface CharacterRig {
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction>;
-  /** Re-applies the taller proportions after each animation update (the clips animate bone scale). */
-  pose: () => void;
+  /** Re-applies the refined proportions (and optional pose offsets) after each animation update. */
+  pose: (offsets?: PoseOffsets) => void;
 }
 
-const LEG_STRETCH = 1.25;
+/** Per-bone shape: scale multipliers (children inherit, so the head compensates for the torso). */
+const SHAPE: Record<string, [number, number, number]> = {
+  "leg-left": [0.84, 1.22, 0.84], // longer, slimmer legs
+  "leg-right": [0.84, 1.22, 0.84],
+  torso: [0.84, 1.05, 0.86], // narrower shoulders and waist
+  "arm-left": [0.94, 1.06, 0.94], // (inherits the torso's narrowing)
+  "arm-right": [0.94, 1.06, 0.94],
+  head: [0.92 / 0.84, 0.92 / 1.05, 0.92 / 0.86], // a slightly smaller head overall
+};
+const LEG_SWING_LIMIT = 0.85; // radians: hips swing like hips, not like a wheel
+
+export type PoseOffsets = Partial<Record<string, { x?: number; y?: number; z?: number }>>;
+
 /**
- * Taller, more natural proportions for the chunky kit characters: longer legs (the rest of the body
- * rides up to match), so they read less squat next to the scenery. Call after every mixer update.
+ * Applies refined proportions and optional pose offsets on top of whatever the animation mixer wrote
+ * this frame. It remembers what the mixer last wrote for each bone, so nothing ever compounds even
+ * when a clip doesn't touch a bone every frame (that compounding is what made legs spin like a wheel).
  */
-export function proportionsFor(model: THREE.Object3D): () => void {
-  let legs: THREE.Object3D[] = [];
-  let root: THREE.Object3D | undefined;
+export function proportionsFor(model: THREE.Object3D): (offsets?: PoseOffsets) => void {
+  type Rec = { bone: THREE.Object3D; base: { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }; last: { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 } | null };
+  const recs = new Map<string, Rec>();
   model.traverse((o) => {
-    if (o.name === "leg-left" || o.name === "leg-right") legs.push(o);
-    if (o.name === "root" && (o as THREE.Bone).isBone) root = o;
+    if (["root", "leg-left", "leg-right", "torso", "arm-left", "arm-right", "head"].includes(o.name) && (o as THREE.Bone).isBone)
+      recs.set(o.name, { bone: o, base: { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() }, last: null });
   });
-  const hip = legs[0]?.position.y ?? 0.18;
-  // only adjust values the animation has just written (otherwise the stretch would compound)
-  const legSet = new Map<THREE.Object3D, number>();
-  let rootSet = NaN;
-  return () => {
-    for (const l of legs) {
-      if (legSet.get(l) === l.scale.y) continue;
-      l.scale.y *= LEG_STRETCH;
-      legSet.set(l, l.scale.y);
-    }
-    if (root && root.position.y !== rootSet) {
-      root.position.y += hip * (LEG_STRETCH - 1);
-      rootSet = root.position.y;
+  const hip = recs.get("leg-left")?.bone.position.y ?? 0.18;
+  const e = new THREE.Euler();
+  const dq = new THREE.Quaternion();
+  return (offsets) => {
+    for (const [name, r] of recs) {
+      const b = r.bone;
+      // take the mixer's fresh values as the base; if it didn't write this frame, keep the old base
+      if (!r.last || !b.position.equals(r.last.p)) r.base.p.copy(b.position);
+      if (!r.last || !b.quaternion.equals(r.last.q)) r.base.q.copy(b.quaternion);
+      if (!r.last || !b.scale.equals(r.last.s)) r.base.s.copy(b.scale);
+      b.position.copy(r.base.p);
+      b.quaternion.copy(r.base.q);
+      b.scale.copy(r.base.s);
+      const sh = SHAPE[name];
+      if (sh) b.scale.multiply(new THREE.Vector3(sh[0], sh[1], sh[2]));
+      if (name === "root") b.position.y += hip * (SHAPE["leg-left"]![1] - 1);
+      if (name === "leg-left" || name === "leg-right") {
+        e.setFromQuaternion(b.quaternion, "XYZ");
+        e.x = THREE.MathUtils.clamp(e.x * 0.85, -LEG_SWING_LIMIT, LEG_SWING_LIMIT);
+        e.z = THREE.MathUtils.clamp(e.z, -0.35, 0.35);
+        b.quaternion.setFromEuler(e);
+      }
+      const off = offsets?.[name];
+      if (off) b.quaternion.multiply(dq.setFromEuler(e.set(off.x ?? 0, off.y ?? 0, off.z ?? 0)));
+      r.last = { p: b.position.clone(), q: b.quaternion.clone(), s: b.scale.clone() };
     }
   };
 }

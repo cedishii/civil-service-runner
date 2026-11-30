@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { store, useStore } from "./lib/store";
 import { audio } from "./lib/audio";
+import { Splash } from "./components/Splash";
+import { preloadLobby } from "./screens/Home";
 import { GameIcon, type IconName } from "./components/GameIcon";
 import { Home } from "./screens/Home";
 import { Play } from "./screens/Play";
@@ -45,6 +47,21 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const [route, setRoute] = useState<Route>({ name: "tab", tab: "home" });
   const [error, setError] = useState<string | null>(null);
+  // the branded loading screen stays up while storage, fonts and the lobby world load
+  const [booted, setBooted] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    const started = performance.now();
+    const cap = new Promise((r) => setTimeout(r, 2500)); // never hold the player on the splash for long
+    void Promise.race([cap, Promise.all([document.fonts?.ready, preloadLobby()].map((p) => Promise.resolve(p).catch(() => null)))]).then(() => {
+      const wait = Math.max(0, 900 - (performance.now() - started)); // long enough to read, never padded beyond that
+      setTimeout(() => live && setBooted(true), wait);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ready]);
 
   useEffect(() => {
     // audio may only start after a user gesture; button presses also get a soft click
@@ -61,19 +78,25 @@ export function App() {
       window.removeEventListener("pointerdown", click);
     };
   }, []);
+  // each screen gets its own themed look within the shared design language (theme.css)
+  useEffect(() => {
+    document.body.dataset.screen = route.name === "tab" ? route.tab : route.name;
+  }, [route]);
   // the menu has its own calm theme; game modes set theirs in the run
   useEffect(() => {
     if (route.name !== "run") audio.setMusic("menu");
   }, [route.name]);
 
   useEffect(() => {
+    // try to start audio straight away (the Android app allows it; browsers wait for a tap)
+    audio.unlock();
     store.init().catch((e: unknown) => setError(String(e)));
     // screenshot/e2e tooling can reach the store (off unless this flag is set)
     if (localStorage.getItem("e2e-hooks") === "1") (window as unknown as { __store?: typeof store }).__store = store;
   }, []);
 
   if (error) return <div className="screen"><h1>Couldn't open local storage</h1><p>{error}</p></div>;
-  if (!ready) return <div className="screen"><p className="muted">Loading…</p></div>;
+  if (!ready || !booted) return <Splash progress={ready ? 0.85 : 0.4} />;
 
   const nav: Nav = (r) => {
     setRoute(r);

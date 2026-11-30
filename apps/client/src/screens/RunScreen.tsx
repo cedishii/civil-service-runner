@@ -68,6 +68,16 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
   const [hud, setHud] = useState<Hud>({ distance: 0, quills: 0, multiplier: 1, shield: false, magnet: false, double: false, fps: "", board: 0, rides: 0 });
   const [state, setState] = useState<RunSimulation["state"]>("running");
   const [gate, setGate] = useState<Encounter | null>(null);
+  // the question panel minimises on "Got it", or by itself after a reading time scaled to its length
+  const [gateMin, setGateMin] = useState(false);
+  useEffect(() => {
+    if (!gate?.question) return;
+    setGateMin(false);
+    const words = `${gate.question.prompt} ${gate.choicesByLane.map((c) => c?.text ?? "").join(" ")}`.split(/\s+/).length;
+    const ms = Math.min(7000, Math.max(3500, 1800 + words * 160));
+    const id = setTimeout(() => setGateMin(true), ms);
+    return () => clearTimeout(id);
+  }, [gate]);
   const [card, setCard] = useState<{ q: GameQuestion; enc: Encounter } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [canRevive, setCanRevive] = useState(false);
@@ -104,22 +114,32 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
     window.addEventListener("resize", resize);
 
     // sound design: every action has a matching sound, timed to the simulation events
+    // clean, natural-pitch effects; coins rise in pitch through a quick streak (capped), and are
+    // throttled so a line of coins never turns into a smear of overlapping sounds
+    let coinStreak = 0;
+    let lastCoin = 0;
     const sfx = (e: { type: string; correct?: boolean; reason?: string }) => {
       switch (e.type) {
-        case "jump": audio.sfx("jump", { volume: 0.7, rate: 1.15 }); break;
-        case "land": audio.sfx("land", { volume: 0.55 }); break;
-        case "slide": audio.sfx("slide", { volume: 0.6 }); break;
-        case "quill": audio.sfx("coin", { volume: 0.35, vary: 0.12 }); break;
-        case "powerup": audio.sfx("powerup", { volume: 0.6 }); break;
-        case "crash": audio.sfx("crash", { volume: 0.8 }); break;
-        case "sideswipe": audio.sfx("crash", { volume: 0.45, rate: 1.3 }); break;
-        case "gateResolved": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.7, vary: 0 }); break;
-        case "answered": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.7, vary: 0 }); break;
-        case "questionShown": audio.sfx("card", { volume: 0.5 }); break;
-        case "boardStart": audio.sfx("board", { volume: 0.55 }); break;
-        case "turn": audio.sfx("turn", { volume: 0.7, rate: 1.2 }); break;
-        case "chaserClose": audio.sfx("wrong", { volume: 0.5, rate: 0.7 }); break;
-        case "shieldUsed": audio.sfx("powerup", { volume: 0.4, rate: 0.8 }); break;
+        case "jump": audio.sfx("jump", { volume: 0.5, rate: 1.05, vary: 0.05 }); break;
+        case "land": audio.sfx("land", { volume: 0.45, vary: 0.05 }); break;
+        case "slide": audio.sfx(Math.random() < 0.5 ? "slide" : "roll", { volume: 0.5, vary: 0.04 }); break;
+        case "quill": {
+          const now = performance.now();
+          coinStreak = now - lastCoin < 450 ? Math.min(coinStreak + 1, 8) : 0;
+          if (now - lastCoin > 45) audio.sfx("coin", { volume: 0.3, rate: 1 + coinStreak * 0.04, vary: 0 });
+          lastCoin = now;
+          break;
+        }
+        case "powerup": audio.sfx("powerup", { volume: 0.5, vary: 0 }); break;
+        case "crash": audio.sfx("crash", { volume: 0.75, vary: 0.03 }); break;
+        case "sideswipe": audio.sfx("bump", { volume: 0.6, vary: 0.04 }); break;
+        case "gateResolved": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.6, vary: 0 }); break;
+        case "answered": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.6, vary: 0 }); break;
+        case "questionShown": audio.sfx("card", { volume: 0.4, vary: 0 }); break;
+        case "boardStart": audio.sfx("board", { volume: 0.55, vary: 0 }); break;
+        case "turn": audio.sfx("turn", { volume: 0.55, rate: 1.1, vary: 0.04 }); break;
+        case "chaserClose": audio.sfx("warn", { volume: 0.5, vary: 0 }); break;
+        case "shieldUsed": audio.sfx("powerup", { volume: 0.35, rate: 1.15, vary: 0 }); break;
       }
     };
     let stepTimer = 0;
@@ -193,8 +213,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         if (next !== stage) {
           stage = next;
           setIntro(next);
-          if (next === "go") audio.sfx("powerup", { volume: 0.9, rate: 1.1, vary: 0 });
-          else if (typeof next === "number") audio.sfx("click", { volume: 1, rate: [1.5, 1.25, 1.0][3 - next], vary: 0 });
+          if (next === "go") audio.sfx("go", { volume: 0.8, vary: 0 });
+          else if (typeof next === "number") audio.sfx("tick", { volume: 0.7, rate: [1, 1.06, 1.12][3 - next], vary: 0 });
         }
         if (world.introT !== undefined) world.introT = Math.min(1, introT / INTRO_GO);
         if (introT >= INTRO_GO) {
@@ -218,7 +238,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         stepTimer -= dt;
         if (stepTimer <= 0) {
           stepTimer = 0.36 * Math.sqrt(10 / Math.max(10, sim.speed));
-          audio.sfx(`step-${mode === "temple" ? "grass" : "stone"}-${stepIndex++ % 5}`, { volume: 0.22, vary: 0.1 });
+          audio.sfx(`step-${mode === "temple" ? "grass" : "stone"}-${stepIndex++ % 5}`, { volume: 0.16, vary: 0.04 });
         }
       }
       hudTimer += dt;
@@ -295,20 +315,32 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       </div>
 
       {gate?.question && state === "running" && (
-        <div className="banner" aria-live="assertive">
-          <div className="topic">{gate.question.topicLabel} · run into your answer</div>
-          <RichText text={gate.question.prompt} />
-          <div className="gate-choices">
-            {gate.choicesByLane.map((c, lane) =>
-              c ? (
-                <div key={lane} className="gate-choice">
-                  <span className="gate-letter">{String.fromCharCode(65 + lane)}</span>
-                  <span className="gate-text"><RichText text={c.text} /></span>
-                </div>
-              ) : null,
-            )}
+        gateMin ? (
+          // minimised: the letters stay visible; tap to read the question again
+          <button className="gate-chip" onClick={() => setGateMin(false)} aria-label="Show the question again">
+            <span className="gate-chip-q">?</span>
+            {gate.choicesByLane.map((c, lane) => (c ? <span key={lane} className="gate-chip-letter">{String.fromCharCode(65 + lane)}</span> : null))}
+            <span className="gate-chip-hint">tap to read</span>
+          </button>
+        ) : (
+          <div className="banner gate-panel" aria-live="assertive">
+            <div className="gate-head">
+              <span className="topic">{gate.question.topicLabel} · run into your answer</span>
+              <button className="gate-ok" onClick={() => setGateMin(true)}>Got it ✓</button>
+            </div>
+            <div className="gate-q"><RichText text={gate.question.prompt} /></div>
+            <div className="gate-choices">
+              {gate.choicesByLane.map((c, lane) =>
+                c ? (
+                  <div key={lane} className="gate-choice">
+                    <span className="gate-letter">{String.fromCharCode(65 + lane)}</span>
+                    <span className="gate-text"><RichText text={c.text} /></span>
+                  </div>
+                ) : null,
+              )}
+            </div>
           </div>
-        </div>
+        )
       )}
       {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
       {settings.showFps && <div className="fps">{hud.fps}</div>}

@@ -4,7 +4,7 @@ import type { Entity } from "../sim/track";
 import { JUMP_SEC, SLIDE_SEC, laneX } from "../sim/constants";
 import { CURVE, curveObject } from "./curve";
 import { Rng } from "../sim/rng";
-import { KIT, bake, place, type AssetLibrary, type CharacterRig } from "./assets";
+import { KIT, bake, place, type AssetLibrary, type CharacterRig, type PoseOffsets } from "./assets";
 import { buildCloud, buildIsland } from "./scenery";
 import { buildCorner, buildTempleTile } from "./temple-scenery";
 import { buildCityTile } from "./city-scenery";
@@ -366,8 +366,9 @@ export class WorldView {
     this.applyPalette(this.override ?? paletteAt(this.mode, pz));
     // rolling world: the road crests and bends away; slow drifts give rises, dips and curves
     if ((this.frameNo++ & 15) === 0) curveObject(this.scene);
-    const lateral = this.mode === "temple" ? 0.00035 : 0.0009;
-    CURVE.value.set(0.0011 + 0.0006 * Math.sin(this.time * 0.045) + 0.0003 * Math.sin(this.time * 0.11), lateral * Math.sin(this.time * 0.033) + lateral * 0.4 * Math.sin(this.time * 0.09));
+    // stronger rolling world: the road visibly falls away over the crest and swings left and right
+    const lateral = this.mode === "temple" ? 0.0006 : 0.0015;
+    CURVE.value.set(0.0019 + 0.0008 * Math.sin(this.time * 0.045) + 0.0004 * Math.sin(this.time * 0.11), lateral * Math.sin(this.time * 0.033) + lateral * 0.4 * Math.sin(this.time * 0.09));
     animateShared(this.time);
     for (const slot of this.slots) for (const o of slot.live) animateLive(o, this.time);
     for (const o of this.liveEntities) animateLive(o, this.time);
@@ -459,10 +460,9 @@ export class WorldView {
     else if (sim.boardActive) this.play("idle", 0.2); // riding stance is layered on below
     else this.play("sprint", 0.12);
     const sprint = this.rig.actions["sprint"];
-    if (sprint) sprint.timeScale = sim.state === "running" ? 0.8 + sim.speed / 22 : 1;
+    if (sprint) sprint.timeScale = sim.state === "running" ? Math.min(1.45, 0.85 + sim.speed / 40) : 1;
     this.rig.mixer.update(sim.state === "running" || sim.state === "crashed" ? dt : dt * 0.6);
-    this.rig.pose();
-    this.rideBones(dt);
+    this.rig.pose(this.rideOffsets(dt));
 
     // landing squash and dust
     if (this.wasJumping && !sim.jumping && sim.state === "running") {
@@ -550,20 +550,20 @@ export class WorldView {
     }
   }
 
-  /** Arms out for balance and legs set apart while riding the board (after the clip has posed them). */
-  private rideBones(dt: number) {
-    if (!this.bones["arm-left"]) this.rig.root.traverse((o) => { if (["arm-left", "arm-right", "leg-left", "leg-right", "torso"].includes(o.name)) this.bones[o.name] = o; });
+  /** Arms out for balance and legs set apart while riding the board (layered on the clip's pose). */
+  private rideOffsets(dt: number): PoseOffsets | undefined {
     const on = this.sim.boardActive && !this.sim.sliding && !this.sim.jumping;
     this.rideBlend = THREE.MathUtils.damp(this.rideBlend, on ? 1 : 0, 8, dt);
     const k = this.rideBlend;
-    if (k < 0.01) return;
+    if (k < 0.01) return undefined;
     const sway = Math.sin(this.time * 2.3);
-    const b = this.bones;
-    if (b["arm-left"]) b["arm-left"].rotation.z += k * (0.95 + sway * 0.15);
-    if (b["arm-right"]) b["arm-right"].rotation.z -= k * (0.95 - sway * 0.15);
-    if (b["leg-left"]) b["leg-left"].rotation.z += k * 0.28;
-    if (b["leg-right"]) b["leg-right"].rotation.z -= k * 0.28;
-    if (b["torso"]) b["torso"].rotation.x += k * (0.18 + sway * 0.04);
+    return {
+      "arm-left": { z: k * (0.95 + sway * 0.15) },
+      "arm-right": { z: -k * (0.95 - sway * 0.15) },
+      "leg-left": { z: k * 0.22, x: -k * 0.25 },
+      "leg-right": { z: -k * 0.22, x: k * 0.2 },
+      torso: { x: k * (0.18 + sway * 0.04) },
+    };
   }
   private rideBlend = 0;
 

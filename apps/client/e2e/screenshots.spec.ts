@@ -65,14 +65,16 @@ test("capture screenshots", async ({ page }) => {
   await page.getByRole("button", { name: "Start run" }).click();
   await page.evaluate(() => setInterval(() => { const s = (window as any).__sim; if (s) s.shield = true; }, 30));
   const qc = page.locator(".qcard");
-  await qc.waitFor({ timeout: 90_000 });
-  await page.waitForTimeout(400);
-  await shot(page, "05-run-checkpoint");
-  const ch = qc.locator("button.choice").nth(1);
-  if (await ch.isVisible()) await ch.click(); else await qc.getByRole("button", { name: "I don't know" }).click();
-  await page.waitForTimeout(400);
-  await shot(page, "06-run-feedback");
-  await qc.getByRole("button", { name: "Continue" }).click();
+  // slow CPU rendering can take a long time to reach the first checkpoint: keep the old shots then
+  if (await qc.waitFor({ timeout: 60_000 }).then(() => true, () => false)) {
+    await page.waitForTimeout(400);
+    await shot(page, "05-run-checkpoint");
+    const ch = qc.locator("button.choice").nth(1);
+    if (await ch.isVisible()) await ch.click(); else await qc.getByRole("button", { name: "I don't know" }).click();
+    await page.waitForTimeout(400);
+    await shot(page, "06-run-feedback");
+    await qc.getByRole("button", { name: "Continue" }).click();
+  }
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "End run" }).click();
   await page.getByRole("button", { name: "Home" }).click();

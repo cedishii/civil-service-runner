@@ -17,7 +17,7 @@ npx playwright test      # end-to-end on the production build (vite preview)
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit tests (7 files, 83 tests: fairness 2.5 km × 25 seeds, reachability, empty-gap, question rotation) | `npx vitest run` | **83 passed** |
+| Unit tests (7 files, 83 tests: fairness 2.5 km × 25 seeds, reachability, empty gap ≤ 2.1 s, question rotation) | `npx vitest run` | **83 passed** |
 | Typecheck | `npx tsc -p tsconfig.json --noEmit` | **no errors** |
 | End-to-end (runner, import, temple mode, screens, countdown gating, pause/resume/end during countdown) | `npx playwright test` | **passed** |
 | Visual QA: tricks and board stance, mode picker | `ART_QA=1 npx playwright test art-tricks art-lobby` | **reviewed** |

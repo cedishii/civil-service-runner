@@ -38,6 +38,11 @@ class AudioEngine {
   private player: MusicPlayer | null = null;
   private wanted: Track = null;
 
+  /** True once the browser lets audio play (after a tap on the web; at launch in the Android app). */
+  get running(): boolean {
+    return this.ctx?.state === "running";
+  }
+
   /** Browsers only allow audio after a user gesture; call this from one. */
   unlock() {
     if (!this.ctx) {
@@ -99,13 +104,18 @@ class AudioEngine {
   }
 
   /** Plays a sound effect. `vary` randomises pitch slightly so repeats don't sound robotic. */
+  private playing = new Map<string, number>();
   sfx(name: string, opts: { volume?: number; rate?: number; vary?: number } = {}) {
     if (!this.ctx || this.settings.sfxMuted) return;
+    // at most 3 copies of the same sound at once: layered effects stay clear, never a smear
+    if ((this.playing.get(name) ?? 0) >= 3) return;
     void this.load(`${BASE}/sfx/${name}.ogg`).then((buf) => {
       if (!buf || !this.ctx) return;
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = (opts.rate ?? 1) * (1 + (Math.random() - 0.5) * (opts.vary ?? 0.08));
+      this.playing.set(name, (this.playing.get(name) ?? 0) + 1);
+      src.onended = () => this.playing.set(name, Math.max(0, (this.playing.get(name) ?? 1) - 1));
+      src.playbackRate.value = (opts.rate ?? 1) * (1 + (Math.random() - 0.5) * (opts.vary ?? 0.04));
       const g = this.ctx.createGain();
       g.gain.value = opts.volume ?? 1;
       src.connect(g).connect(this.sfxBus);
@@ -172,7 +182,17 @@ class AudioEngine {
         src.buffer = buf;
         src.connect(g);
         src.start();
-      } else playGenerativeCue(ctx, g, c);
+      } else {
+        // recorded CC0 jingles (Kenney Music Jingles) unless the owner drops in their own cue files
+        void this.load(`${BASE}/sfx/${c}.ogg`).then((jb) => {
+          if (!jb) return playGenerativeCue(ctx, g, c);
+          const src = ctx.createBufferSource();
+          src.buffer = jb;
+          g.gain.value = 0.8;
+          src.connect(g);
+          src.start();
+        });
+      }
     });
   }
 }
