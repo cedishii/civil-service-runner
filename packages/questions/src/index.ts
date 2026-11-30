@@ -130,6 +130,9 @@ export function timeAllowance(q: Question, choices: Choice[] = q.choices ?? []):
 const GATE_MAX_SECONDS = 15;
 const GATE_CHOICE_WORDS = 8;
 const GATE_PROMPT_WORDS = 40;
+/** quick-fire gates: read at a glance on the run */
+const QUICK_PROMPT_WORDS = 16;
+const QUICK_CHOICE_WORDS = 5;
 
 /**
  * Seconds a runner gets for an answer gate, from real reading and reaction times rather than a
@@ -148,17 +151,22 @@ export function gateAllowance(q: Question, choices: Choice[]): number {
  * Choices for an answer gate: true/false as is, MCQ reduced to the key plus two distractors
  * when every choice is short. Returns null when the question is not gate-friendly.
  */
-export function gateChoices(q: Question, random: () => number = Math.random): Choice[] | null {
+export function gateChoices(q: Question, random: () => number = Math.random, quick = false): Choice[] | null {
   if (!q.choices || (q.type !== "mcq_single" && q.type !== "true_false")) return null;
-  if (q.choices.some((c) => words(c.text) > GATE_CHOICE_WORDS || hasLatex(c.text))) return null;
-  if (/\$\$/.test(q.prompt) || words(q.prompt) > GATE_PROMPT_WORDS) return null;
+  const choiceWords = quick ? QUICK_CHOICE_WORDS : GATE_CHOICE_WORDS;
+  if (/\$\$/.test(q.prompt) || words(q.prompt) > (quick ? QUICK_PROMPT_WORDS : GATE_PROMPT_WORDS) || (quick && hasLatex(q.prompt))) return null;
+  // with more than 3 choices only the key and two distractors are shown, so only those must be short
+  const key0 = q.choices.find((c) => c.id === q.answer.choiceIds?.[0]);
+  if (key0 && (words(key0.text) > choiceWords || hasLatex(key0.text))) return null;
+  if (q.choices.length <= 3 && q.choices.some((c) => words(c.text) > choiceWords || hasLatex(c.text))) return null;
   const keyId = q.answer.choiceIds?.[0];
   const key = q.choices.find((c) => c.id === keyId);
   if (!key) return null;
   let picked: Choice[];
   if (q.choices.length <= 3) picked = [...q.choices];
   else {
-    const distractors = q.choices.filter((c) => c.id !== keyId && !/all of the above|none of the above|lahat ng nabanggit/i.test(c.text));
+    const distractors = q.choices.filter((c) => c.id !== keyId && words(c.text) <= choiceWords && !hasLatex(c.text) && !/all of the above|none of the above|lahat ng nabanggit/i.test(c.text));
+    if (distractors.length < 2) return null;
     shuffle(distractors, random);
     picked = [key, ...distractors.slice(0, 2)];
   }
@@ -187,12 +195,12 @@ export function sourceText(q: Question): string | undefined {
  */
 export function toGameQuestion(
   q: Question,
-  opts: { gate: boolean; random?: () => number; onChecked?: (correct: boolean, input: AnswerInput, responseMs: number, shown: Choice[]) => void },
+  opts: { gate: boolean; quick?: boolean; random?: () => number; onChecked?: (correct: boolean, input: AnswerInput, responseMs: number, shown: Choice[]) => void },
 ): GameQuestion | null {
   const random = opts.random ?? Math.random;
   let choices: Choice[];
   if (opts.gate) {
-    const g = gateChoices(q, random);
+    const g = gateChoices(q, random, opts.quick);
     if (!g) return null;
     choices = g;
   } else {

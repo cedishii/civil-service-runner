@@ -23,7 +23,7 @@ const Achievements = lazy(() => import("./screens/Achievements").then((m) => ({ 
 export type Tab = "home" | "play" | "reviewers" | "progress" | "profile";
 export type Route =
   | { name: "tab"; tab: Tab }
-  | { name: "run"; reviewerId: string | null; mode?: "city" | "temple"; use?: { headStart: boolean; scoreBooster: boolean } }
+  | { name: "run"; reviewerId: string | null; mode?: "city" | "temple"; pace?: "easy" | "normal" | "hard"; use?: { headStart: boolean; scoreBooster: boolean } }
   | { name: "practice"; reviewerId: string | null; mode: PracticeMode; topicIds?: string[] }
   | { name: "mock"; reviewerId: string; blueprint: "professional" | "subprofessional" | "custom" }
   | { name: "reviewer"; id: string }
@@ -116,7 +116,7 @@ export function App() {
     case "achievements":
       return <Suspense fallback={loading}><Achievements onBack={() => nav({ name: "tab", tab: "profile" })} onShop={() => nav({ name: "shop" })} /></Suspense>;
     case "run":
-      return <Suspense fallback={loading}><RunFlow reviewerId={route.reviewerId} nav={nav} use={route.use} mode={route.mode ?? "city"} /></Suspense>;
+      return <Suspense fallback={loading}><RunFlow reviewerId={route.reviewerId} nav={nav} use={route.use} mode={route.mode ?? "city"} pace={route.pace ?? "normal"} /></Suspense>;
     case "practice":
       return <Practice reviewerId={route.reviewerId} mode={route.mode} topicIds={route.topicIds} onExit={() => nav({ name: "tab", tab: "play" })} nav={nav} />;
     case "mock":

@@ -67,3 +67,20 @@ export const JUNCTION_ALIGN = 40;
 export const TURN_WINDOW = 24;
 /** Seconds the pursuers stay close after a stumble; a second stumble in that time gets you caught. */
 export const CHASER_SEC = 8;
+
+/** Hearts per run: a crash costs one (and knocks you aside) instead of ending the run. */
+export const MAX_HEARTS = 3;
+/** a right answer gives a short dash: faster, and it smashes through small obstacles */
+export const BOOST_SEC = 1.4;
+export const BOOST_SPEED = 0.35;
+
+/** How many questions a run asks (picked before the run). */
+export type QuizPace = "easy" | "normal" | "hard";
+export const QUIZ_PACE: Record<QuizPace, { spacing: [number, number]; prompt: number; quick: boolean; timeFactor: number; maxSlow: number; stops: boolean }> = {
+  // a question now and then, plenty of reading time
+  easy: { spacing: [520, 760], prompt: 95, quick: false, timeFactor: 1.15, maxSlow: 0.6, stops: true },
+  // the classic mix: gates, checkpoints, doors and gauntlets
+  normal: { spacing: [220, 320], prompt: 95, quick: false, timeFactor: 1, maxSlow: 0.6, stops: true },
+  // quick-fire: short questions every ~10 s, answered on the run (no stops), obstacles in between
+  hard: { spacing: [95, 140], prompt: 120, quick: true, timeFactor: 0.8, maxSlow: 0.85, stops: false },
+};

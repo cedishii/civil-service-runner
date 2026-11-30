@@ -115,6 +115,8 @@ export interface QuestionRequest {
   encounter: EncounterKind;
   /** Gates need short questions with 2-3 choices. */
   gateOnly: boolean;
+  /** Quick-fire gates (hard pace): very short prompts and choices, read at a glance. */
+  quick?: boolean;
 }
 
 export interface QuestionProvider {

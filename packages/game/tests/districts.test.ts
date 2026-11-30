@@ -10,7 +10,7 @@ describe("districts", () => {
   it("each run visits the districts in its own order, never the same one twice in a row, starting in the Rail District", () => {
     const orders = new Set<string>();
     for (let s = 0; s < 20; s++) {
-      const sim = new RunSimulation({ seed: `d-${s}`, provider: noQuestions, encounterSpacing: null });
+      const sim = new RunSimulation({ hearts: 1, seed: `d-${s}`, provider: noQuestions, encounterSpacing: null });
       const seq = Array.from({ length: 9 }, (_, i) => sim.districtAt(i * DISTRICT_LEN + 1));
       expect(seq[0]).toBe("rail");
       for (let i = 1; i < seq.length; i++) expect(seq[i], seq.join(",")).not.toBe(seq[i - 1]);
@@ -22,7 +22,7 @@ describe("districts", () => {
   it("districts have their own gameplay: far more trains in the Freight Yards than in Chinatown", () => {
     const count: Record<string, { trains: number; m: number }> = {};
     for (let s = 0; s < 10; s++) {
-      const sim = new RunSimulation({ seed: `dt-${s}`, provider: noQuestions, encounterSpacing: null });
+      const sim = new RunSimulation({ hearts: 1, seed: `dt-${s}`, provider: noQuestions, encounterSpacing: null });
       sim.z = 6000;
       (sim as unknown as { fillTrack(): void }).fillTrack();
       for (const e of sim.entities) {

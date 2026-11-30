@@ -313,6 +313,7 @@ export class SessionProvider implements QuestionProvider {
       const q = candidates[i]!;
       const gq = toGameQuestion(q, {
         gate: req.gateOnly,
+        quick: req.quick,
         random: this.random,
         onChecked: (correct, input, ms, shown) => {
           if (!correct && !this.retry.some((r) => r.q.id === q.id)) this.retry.push({ q, at: this.served + 5 + Math.floor(this.random() * 6) });
@@ -330,7 +331,7 @@ export class SessionProvider implements QuestionProvider {
     // the session ran out: recycle from the fallback pool (lowest priority), then stop
     for (const q of this.fallbackPool) {
       if (this.used.has(q.id)) continue;
-      const gq = toGameQuestion(q, { gate: req.gateOnly, random: this.random, onChecked: (c, inp, ms, shown) => this.onAnswer(q, c, inp, ms, shown, req.encounter) });
+      const gq = toGameQuestion(q, { gate: req.gateOnly, quick: req.quick, random: this.random, onChecked: (c, inp, ms, shown) => this.onAnswer(q, c, inp, ms, shown, req.encounter) });
       if (gq) {
         gq.rewardScale = this.rewardFor(q);
         this.used.add(q.id);

@@ -9,7 +9,6 @@ import type {
   RunResult,
 } from "@app/contracts";
 import {
-  GATE_PROMPT_DISTANCE,
   INPUT_BUFFER_SEC,
   INVULNERABLE_SEC,
   JUMP_SEC,
@@ -34,6 +33,11 @@ import {
   STUMBLE_SEC,
   STUMBLE_SPEED_FACTOR,
   TICK,
+  MAX_HEARTS,
+  BOOST_SEC,
+  BOOST_SPEED,
+  QUIZ_PACE,
+  type QuizPace,
   laneX,
   speedAt,
   tierAt,
@@ -64,7 +68,13 @@ export interface Encounter {
 
 export type SimEvent =
   | { type: "quill"; amount: number }
-  | { type: "powerup"; kind: "magnet" | "shield" | "double" }
+  | { type: "powerup"; kind: "magnet" | "shield" | "double" | "heart" }
+  /** lost a heart (crash, caught, fell); the run goes on while hearts are left */
+  | { type: "hit"; hearts: number; reason: "crash" | "caught" | "fell" }
+  /** a right answer: a heart back (if any were lost) and a dash */
+  | { type: "boost"; hearts: number; healed: boolean }
+  /** an obstacle smashed by the dash */
+  | { type: "smash"; id: number }
   | { type: "shieldUsed"; reason: "crash" | "wrong" }
   | { type: "sideswipe" }
   | { type: "crash" }
@@ -124,6 +134,10 @@ export interface SimOptions {
   loadout?: Loadout;
   /** "city" (lanes, carts) or "temple" (corners to turn at, pursuers). Default city. */
   mode?: GameMode;
+  /** how often questions come (sets spacing, reading distance and question length). Default normal. */
+  quizPace?: QuizPace;
+  /** hearts at the start (default 3; 1 = the classic one-hit run) */
+  hearts?: number;
   now?: () => number; // ms clock, injectable for tests
 }
 
@@ -167,6 +181,14 @@ export class RunSimulation {
   quills = 0;
   multiplier = 1;
   shield = false;
+  /** lives left: a crash costs one, a right answer wins one back */
+  hearts = MAX_HEARTS;
+  readonly maxHearts: number;
+  /** seconds left on the dash after a right answer */
+  boostT = 0;
+  readonly quizPace: QuizPace;
+  /** how far ahead of its gate a question appears */
+  readonly promptDistance: number;
   magnetT = 0;
   doubleT = 0;
   private stumbleT = 0;
@@ -215,7 +237,12 @@ export class RunSimulation {
     this.track = new TrackGenerator(opts.seed);
     this.rng = new Rng(opts.seed + ":director");
     this.districts = districtOrder(new Rng(opts.seed + ":districts"));
-    this.spacing = opts.encounterSpacing === undefined ? [220, 320] : opts.encounterSpacing;
+    this.quizPace = opts.quizPace ?? "normal";
+    const pace = QUIZ_PACE[this.quizPace];
+    this.promptDistance = pace.prompt;
+    this.spacing = opts.encounterSpacing === undefined ? pace.spacing : opts.encounterSpacing;
+    this.maxHearts = Math.max(1, opts.hearts ?? MAX_HEARTS);
+    this.hearts = this.maxHearts;
     this.calmMode = opts.calmMode ?? false;
     this.walletForRevive = opts.startQuills ?? 0;
     this.now = opts.now ?? (() => Date.now());
@@ -260,6 +287,11 @@ export class RunSimulation {
     if (!this.tryApply(intent)) this.buffered = { intent, age: 0 };
   }
 
+  /** briefly safe after a hit or a revive (the view blinks the runner) */
+  get invulnerable(): boolean {
+    return this.invulnT > 0;
+  }
+
   get boardActive(): boolean {
     return this.boardT > 0;
   }
@@ -299,6 +331,8 @@ export class RunSimulation {
     this.walletForRevive -= this.walletSpent;
     this.entities = this.entities.filter((e) => !(isObstacle(e.kind) && e.z - halfDepth(e) < this.z + 40));
     this.invulnT = INVULNERABLE_SEC * 2;
+    this.hearts = Math.min(this.maxHearts, 2);
+    this.chaser = 0;
     this.state = "running";
     return true;
   }
@@ -386,6 +420,7 @@ export class RunSimulation {
     this.invulnT = Math.max(0, this.invulnT - dt);
     this.magnetT = Math.max(0, this.magnetT - dt);
     this.doubleT = Math.max(0, this.doubleT - dt);
+    this.boostT = Math.max(0, this.boostT - dt);
     if (this.boardT > 0) {
       this.boardT = Math.max(0, this.boardT - dt);
       if (this.boardT === 0) this.emit({ type: "boardEnd", reason: "time" });
@@ -437,7 +472,9 @@ export class RunSimulation {
     const steady = this.boardT > 0 && this.loadout.board?.ability === "steady";
     // a stumble drops you to STUMBLE_SPEED_FACTOR, then you recover smoothly back to full speed
     const trip = this.stumbleT > 0 && !steady ? STUMBLE_SPEED_FACTOR + (1 - STUMBLE_SPEED_FACTOR) * Math.pow(1 - this.stumbleT / STUMBLE_SEC, 2) : 1;
-    this.speed = speedAt(this.z) * trip;
+    // the dash after a right answer: a burst of speed that eases off over its last 0.4 s
+    const dash = this.boostT > 0 ? 1 + BOOST_SPEED * Math.min(1, this.boostT / 0.4) : 1;
+    this.speed = speedAt(this.z) * trip * dash;
     this.z += this.speed * dt;
     // carts only start rolling when close, so they stay inside their own chunk
     for (const e of this.entities) if (e.vz && e.z - halfDepth(e) - this.z < CART_WAKE_DISTANCE + (e.kind === "train" ? 15 : 0)) e.z += e.vz * dt;
@@ -448,11 +485,11 @@ export class RunSimulation {
         if (j.resolved || this.z < j.z) continue;
         j.resolved = true;
         if (!j.turned) {
-          // ran straight off the edge of the path
-          this.state = "crashed";
+          // ran straight off the edge of the path: it costs a heart (you scramble back on and round the corner)
           this.emit({ type: "fell" });
-          this.emit({ type: "crash" });
-          return;
+          if (this.loseHeart("fell")) return;
+          j.turned = true;
+          this.emit({ type: "turn", dir: j.dir });
         }
       }
     }
@@ -561,6 +598,14 @@ export class RunSimulation {
       // standing on a roof (pBottom at its top) is not a collision
       if (!(pBottom < top - 0.05 && pTop > bottom)) continue;
       if (this.invulnT > 0) continue;
+      if (this.boostT > 0 && dx <= 0.9) {
+        // the dash smashes small obstacles out of the way; long ones (trains, long walls) shove you aside
+        if (kind !== "train" && halfDepth(e) < 3) {
+          e.collected = true;
+          this.emit({ type: "smash", id: e.id });
+        } else this.knockAside(e);
+        continue;
+      }
       if (dx > 0.9) {
         // clipped the side while changing lanes: bounce back and stumble
         const back = 1 - Math.round(this.laneFromX / LANE_WIDTH);
@@ -588,10 +633,50 @@ export class RunSimulation {
         this.emit({ type: "shieldUsed", reason: "crash" });
         continue;
       }
-      this.state = "crashed";
-      this.emit({ type: "crash" });
-      return;
+      if (this.loseHeart("crash")) return;
+      // still standing: knocked aside (or the obstacle is knocked over), a stumble and a moment of safety
+      this.knockAside(e);
+      this.stumbleT = STUMBLE_SEC;
+      this.invulnT = INVULNERABLE_SEC * 1.25;
+      this.chaser = 1;
+      continue;
     }
+  }
+
+  /**
+   * Costs a heart. Returns true when that was the last one (the run is over: crashed).
+   * The multiplier resets with every hit.
+   */
+  private loseHeart(reason: "crash" | "caught" | "fell"): boolean {
+    this.hearts = Math.max(0, this.hearts - 1);
+    this.multiplier = 1;
+    this.boostT = 0;
+    if (this.hearts <= 0) {
+      this.state = "crashed";
+      if (reason === "caught") this.emit({ type: "caught" });
+      this.emit({ type: "crash" });
+      return true;
+    }
+    this.emit({ type: "hit", hearts: this.hearts, reason });
+    return false;
+  }
+
+  /** after a hit: a long blocker shoves the runner into an open neighbouring lane; anything else is knocked over */
+  private knockAside(e: Entity) {
+    const long = e.kind === "train" || halfDepth(e) >= 3;
+    if (long) {
+      const blocked = (lane: number) =>
+        this.entities.some((o) => !o.collected && o.lane === lane && isObstacle(o.kind) && (o.kind === "train" || o.kind === "wall" || o.kind === "cart") && Math.abs(o.z - this.z) < halfDepth(o) + 2);
+      const options = [this.lane - 1, this.lane + 1].filter((l) => l >= 0 && l <= 2 && !blocked(l));
+      const to = options.sort((a, b) => Math.abs(a - 1) - Math.abs(b - 1))[0];
+      if (to !== undefined) {
+        this.laneFromX = this.x;
+        this.lane = to;
+        this.laneT = 0;
+        return;
+      }
+    }
+    e.collected = true;
   }
 
   /** Temple mode: returns true when the pursuers catch the runner. */
@@ -608,10 +693,11 @@ export class RunSimulation {
       return false;
     }
     if (this.chaser > 0 && !fromAnswer) {
-      this.state = "crashed";
-      this.emit({ type: "caught" });
-      this.emit({ type: "crash" });
-      return true;
+      // caught: it costs a heart; with hearts left you shake free and the pursuers drop back
+      if (this.loseHeart("caught")) return true;
+      this.chaser = 0;
+      this.invulnT = INVULNERABLE_SEC;
+      return false;
     }
     this.chaser = 1;
     this.emit({ type: "chaserClose" });
@@ -630,6 +716,11 @@ export class RunSimulation {
     } else if (e.kind === "shield") {
       this.shield = true;
       this.emit({ type: "powerup", kind: "shield" });
+    } else if (e.kind === "heart") {
+      // a heart back; with every heart full it's a bag of coins instead
+      if (this.hearts < this.maxHearts) this.hearts++;
+      else this.addQuills(15);
+      this.emit({ type: "powerup", kind: "heart" });
     }
   }
 
@@ -643,6 +734,10 @@ export class RunSimulation {
     if (correct) {
       this.addQuills(Math.round((kind === "door" ? 25 : 10) * rewardScale));
       this.multiplier = Math.min(5, this.multiplier + 1);
+      const healed = this.hearts < this.maxHearts;
+      if (healed) this.hearts++;
+      this.boostT = BOOST_SEC;
+      this.emit({ type: "boost", hearts: this.hearts, healed });
     } else if (this.shield) {
       this.shield = false;
       this.emit({ type: "shieldUsed", reason: "wrong" });
@@ -685,15 +780,16 @@ export class RunSimulation {
       if (enc.resolved) continue;
       const ahead = enc.z - this.z;
       if (enc.kind === "gate" || enc.kind === "gauntlet") {
-        if (!enc.shown && ahead <= GATE_PROMPT_DISTANCE) {
+        if (!enc.shown && ahead <= this.promptDistance) {
           enc.shown = true;
           enc.shownAtReal = this.now();
           this.emit({ type: "gateShown", encounter: enc });
         }
         if (enc.shown && ahead > 0 && enc.question) {
-          const allowance = enc.question.timeAllowanceSec ?? 6;
-          const needed = GATE_PROMPT_DISTANCE / (speedAt(this.z) * allowance);
-          slow = Math.min(slow, clamp(needed, MIN_TIME_SCALE, MAX_GATE_TIME_SCALE));
+          const pace = QUIZ_PACE[this.quizPace];
+          const allowance = (enc.question.timeAllowanceSec ?? 6) * pace.timeFactor;
+          const needed = this.promptDistance / (speedAt(this.z) * allowance);
+          slow = Math.min(slow, clamp(needed, MIN_TIME_SCALE, Math.max(MAX_GATE_TIME_SCALE, pace.maxSlow)));
         }
         if (ahead <= 0) this.resolveGate(enc);
       } else if (ahead <= 0) {
@@ -823,19 +919,27 @@ export class RunSimulation {
   private placeEncounter() {
     const at = this.track.cursor;
     this.encounterCount++;
+    const pace = QUIZ_PACE[this.quizPace];
+    if (!pace.stops && !this.calmMode) {
+      // quick-fire: one short gate, only its last 38 m kept clear (the question shows up while you're still dodging)
+      const start = this.track.calm(45);
+      const enc = this.makeGate("gate", start + 38, true) ?? this.makeGate("gate", start + 38);
+      if (enc) this.encounters.push(enc);
+      return;
+    }
     let kind: EncounterKind;
     if (at - this.lastGuardianZ > 2500 && this.encounterCount > 4) kind = "guardian";
-    else if (at - this.lastGauntletZ > 1500 && this.encounterCount > 2) kind = "gauntlet";
+    else if (this.quizPace !== "easy" && at - this.lastGauntletZ > 1500 && this.encounterCount > 2) kind = "gauntlet";
     else kind = this.rng.pick(["gate", "gate", "gate", "checkpoint", "door"] as const);
     if (this.calmMode && kind !== "guardian") kind = "checkpoint";
 
     if (kind === "gate" || kind === "gauntlet") {
       const count = kind === "gauntlet" ? this.rng.int(3, 5) : 1;
       // the whole reading stretch before each gate is clear of obstacles
-      const start = this.track.calm(40 + count * GATE_PROMPT_DISTANCE);
+      const start = this.track.calm(40 + count * this.promptDistance);
       let placed = 0;
       for (let i = 0; i < count; i++) {
-        const enc = this.makeGate(kind, start + GATE_PROMPT_DISTANCE + 10 + i * GATE_PROMPT_DISTANCE);
+        const enc = this.makeGate(kind, start + this.promptDistance + 10 + i * this.promptDistance);
         if (enc) {
           this.encounters.push(enc);
           placed++;
@@ -868,8 +972,8 @@ export class RunSimulation {
     return { id: this.track.newId(), kind, z, question: null, choicesByLane: [null, null, null], resolved: false, shown: false };
   }
 
-  private makeGate(kind: EncounterKind, z: number): Encounter | null {
-    const q = this.provider.next({ encounter: kind, gateOnly: true });
+  private makeGate(kind: EncounterKind, z: number, quick = false): Encounter | null {
+    const q = this.provider.next(quick ? { encounter: kind, gateOnly: true, quick: true } : { encounter: kind, gateOnly: true });
     if (!q || q.choices.length < 2 || q.choices.length > 3) return null;
     const lanes: (Choice | null)[] = q.choices.length === 3 ? [...q.choices] : [q.choices[0] ?? null, null, q.choices[1] ?? null];
     const enc: Encounter = { id: this.track.newId(), kind, z, question: q, choicesByLane: lanes, resolved: false, shown: false };
@@ -898,7 +1002,7 @@ function isObstacle(kind: string): boolean {
   return kind === "low" || kind === "high" || kind === "wall" || kind === "cart" || kind === "train";
 }
 function isPickup(kind: string): boolean {
-  return kind === "quill" || kind === "magnet" || kind === "shield" || kind === "double";
+  return kind === "quill" || kind === "magnet" || kind === "shield" || kind === "double" || kind === "heart";
 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);

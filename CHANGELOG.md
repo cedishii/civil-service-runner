@@ -2,6 +2,24 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-03
+
+### Added
+- **Answer gates in the world:** the question now stands on a billboard over the track and every answer on its own sign in its lane. You answer by running through a sign: it breaks loose and tumbles away, the right answer's sign turns green, a wrong pick turns red, and the billboard swings up out of the way. The question panel stays up as before; once the signs are close enough to read, it keeps only the question.
+- **Question difficulty**, picked on the Play screen before a run and remembered:
+  - **Easy:** a question now and then (about every 500–750 m), extra reading time, no gauntlets.
+  - **Normal:** the classic mix of gates, checkpoints, doors and gauntlets, as before.
+  - **Hard:** quick-fire questions about every 10 seconds, all answered on the run (no stops). Only short questions are used (prompts of up to 16 words, answers of up to 5), the question appears 120 m ahead, and obstacles keep coming in between: only the last 38 m before each gate are clear.
+- **Hearts:** a run starts with 3. A crash costs a heart instead of ending the run: small obstacles are knocked over, long trains and walls shove you into an open lane, and you blink while briefly safe. Being caught by the patrol or guardian, or missing a corner in the ruins, also costs a heart. The run ends when the last heart is gone; a revive gives two back.
+- **Right answers:** every right answer wins a heart back (if one was lost), raises the coin multiplier (up to ×5) and gives a 1.4 s **dash**: a burst of speed with a light trail that smashes through small obstacles. Every hit resets the multiplier.
+- **Heart pickup:** a new rare power-up that wins back a heart (15 coins when every heart is full).
+- **Coin numbers:** "+N" pops up over every coin you collect, coloured by the multiplier.
+
+### Changed
+- **Power-ups redesigned:** a red horseshoe magnet with silver poles, a teal shield with a gold rim and a star, a gold ×2 coin and a red heart, each floating in a bubble over a glow on the ground with a soft beam of light and orbiting sparkles.
+- **Effects on the runner:** a hex-patterned bubble while the shield is up, spinning red and blue field rings under the magnet, a gold glow and sparkles with double coins, and a light trail with sparks during the dash.
+- **HUD:** hearts at the top that shake when one is lost and pop when one comes back; a multiplier badge that changes colour from ×2 to ×5; power-up chips with icons and a draining timer bar instead of emoji.
+
 ## [0.15.0] - 2026-12-02
 
 ### Added

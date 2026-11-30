@@ -98,6 +98,20 @@ describe("game fit", () => {
     // up to 8 words a choice now fits a gate: the panel shows the full text, the lanes only the letter
     expect(gateChoices(base({ choices: [{ id: "a", text: "one two three four five six seven" }, { id: "b", text: "y" }] }))).not.toBeNull();
   });
+  it("quick-fire gates (hard pace) only take questions you can read at a glance", () => {
+    expect(gateChoices(base({}), () => 0.3, true)).not.toBeNull();
+    // a long prompt or a long choice is fine for a normal gate, not for a quick one
+    const longPrompt = base({ prompt: "Which of the following cities has served as the official capital of the Philippines since the year 1976?" });
+    expect(gateChoices(longPrompt)).not.toBeNull();
+    expect(gateChoices(longPrompt, Math.random, true)).toBeNull();
+    const longChoice = base({ choices: [{ id: "a", text: "the city of Cebu in the Visayas" }, { id: "b", text: "Manila" }, { id: "c", text: "Davao" }], answer: { choiceIds: ["b"] } });
+    expect(gateChoices(longChoice)).not.toBeNull();
+    expect(gateChoices(longChoice, Math.random, true)).toBeNull();
+    // with 4+ choices, a long distractor is simply left out
+    const oneLong = base({ choices: [{ id: "a", text: "Cebu" }, { id: "b", text: "Manila" }, { id: "c", text: "Davao" }, { id: "d", text: "the city of Iloilo in Panay" }] });
+    for (let i = 0; i < 10; i++) expect(gateChoices(oneLong, Math.random, true)!.map((c) => c.id)).not.toContain("d");
+    expect(toGameQuestion(longPrompt, { gate: true, quick: true })).toBeNull();
+  });
   it("wraps a question for the game and reports answers", () => {
     const seen: boolean[] = [];
     const gq = toGameQuestion(base({}), { gate: false, onChecked: (c) => seen.push(c) })!;

@@ -8,7 +8,7 @@ import type { Entity } from "../src/sim/track";
 
 const noQuestions: QuestionProvider = { next: () => null };
 const fresh = (seed = "st") => {
-  const sim = new RunSimulation({ seed, provider: noQuestions, encounterSpacing: null });
+  const sim = new RunSimulation({ hearts: 1, seed, provider: noQuestions, encounterSpacing: null });
   sim.entities = [];
   return sim;
 };
@@ -149,7 +149,7 @@ describe("train-top sections", () => {
     let roofs = 0;
     let tunnels = 0;
     for (let s = 0; s < 12; s++) {
-      const sim = new RunSimulation({ seed: `seq-${s}`, provider: noQuestions, encounterSpacing: null });
+      const sim = new RunSimulation({ hearts: 1, seed: `seq-${s}`, provider: noQuestions, encounterSpacing: null });
       sim.z = 4000;
       (sim as unknown as { fillTrack(): void }).fillTrack();
       const kinds = sim.stages.map((st) => st.kind);

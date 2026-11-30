@@ -113,6 +113,7 @@ export class GameView {
       magnet: std(COLORS.coral, { emissive: 0x5a1a14 }),
       shield: std(COLORS.teal, { emissive: 0x0f4a44 }),
       double: std(COLORS.violet, { emissive: 0x2a2266 }),
+      heart: std(0xff3d6e, { emissive: 0x70102c }),
       arch: std(COLORS.violet, { emissive: 0x3a2f99 }),
       door: std(COLORS.teal, { emissive: 0x16766a, transparent: true, opacity: 0.75 }),
       tower: std(0xd9cbb0),
@@ -252,7 +253,7 @@ export class GameView {
         this.scene.add(obj);
       }
       obj.position.z = e.z;
-      if (e.kind === "magnet" || e.kind === "shield" || e.kind === "double") obj.rotation.y = this.time * 2;
+      if (e.kind === "magnet" || e.kind === "shield" || e.kind === "double" || e.kind === "heart") obj.rotation.y = this.time * 2;
     }
     this.quills.count = qi;
     this.quills.instanceMatrix.needsUpdate = true;
@@ -333,7 +334,8 @@ export class GameView {
       }
       case "magnet":
       case "shield":
-      case "double": {
+      case "double":
+      case "heart": {
         const m = new THREE.Mesh(this.geo.orb, this.mat[e.kind]);
         m.position.set(x, 1.0, e.z);
         return m;

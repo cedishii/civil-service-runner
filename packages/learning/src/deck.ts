@@ -174,6 +174,7 @@ export class DeckProvider implements QuestionProvider {
     const make = (q: Question) =>
       toGameQuestion(q, {
         gate: req.gateOnly,
+        quick: req.quick,
         random,
         onChecked: (correct, input, ms, shown) => {
           if (!correct && !this.retry.some((r) => r.q.id === q.id)) this.retry.push({ q, at: this.served + 5 + Math.floor(random() * 6) });

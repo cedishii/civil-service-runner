@@ -1,7 +1,7 @@
 import { Rng } from "./rng";
 
 export type ObstacleKind = "low" | "high" | "wall" | "cart" | "train";
-export type PickupKind = "quill" | "magnet" | "shield" | "double";
+export type PickupKind = "quill" | "magnet" | "shield" | "double" | "heart";
 export type MarkerKind = "gate" | "checkpoint" | "door" | "junction" | "minor" | "ramp";
 export type EntityKind = ObstacleKind | PickupKind | MarkerKind;
 
@@ -217,7 +217,8 @@ export class TrackGenerator {
     this.sincePowerup += length * k;
     if (this.sincePowerup > 350 && this.rng.next() < 0.35) {
       this.sincePowerup = 0;
-      const kind = this.rng.pick(["magnet", "shield", "double"] as const);
+      // hearts are the rarest: they win back a lost life
+      const kind = this.rng.pick(["magnet", "magnet", "shield", "shield", "double", "double", "heart"] as const);
       out.push({ id: this.newId(), kind, lane: this.rng.int(0, 2), z: this.cursor + 3, y: 0.8 });
     }
     // small debris in open spots: tripping over it costs speed and brings the pursuer closer

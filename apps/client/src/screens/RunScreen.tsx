@@ -24,6 +24,7 @@ interface Props {
   loadout?: Loadout;
   characterModel?: string;
   mode?: "city" | "temple";
+  pace?: "easy" | "normal" | "hard";
 }
 
 interface Hud {
@@ -36,6 +37,12 @@ interface Hud {
   fps: string;
   board: number; // seconds left on the board, 0 = not riding
   rides: number;
+  hearts: number;
+  maxHearts: number;
+  /** share of each power-up's time left (0 = off) */
+  magnetLeft: number;
+  doubleLeft: number;
+  boost: boolean;
 }
 
 type Toast = { text: string; kind: "ok" | "bad" | "info"; id: number };
@@ -44,7 +51,7 @@ const INTRO_BANNER = 1.5; // tile reveal + banner
 const COUNT = 0.75; // each of 3, 2, 1
 const INTRO_GO = INTRO_BANNER + COUNT * 3;
 
-export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a", mode = "city" }: Props) {
+export function RunScreen({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel = "male-a", mode = "city", pace = "normal" }: Props) {
   const [assets, setAssets] = useState<AssetLibrary | null | "failed">(() => cachedAssets(characterModel, mode));
   const [progress, setProgress] = useState(0);
   useEffect(() => {
@@ -58,20 +65,23 @@ export function RunScreen({ runId, provider, walletQuills, settings, onFinish, o
     };
   }, [assets, characterModel]);
   if (!assets) return <LoadingScreen progress={progress} />;
-  return <RunInner {...{ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, mode }} assets={assets === "failed" ? null : assets} />;
+  return <RunInner {...{ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, mode, pace }} assets={assets === "failed" ? null : assets} />;
 }
 
-function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, mode = "city", assets }: Props & { assets: AssetLibrary | null }) {
+function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport, cosmetics, loadout, characterModel, mode = "city", pace = "normal", assets }: Props & { assets: AssetLibrary | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<RunSimulation | null>(null);
   const finished = useRef(false);
-  const [hud, setHud] = useState<Hud>({ distance: 0, quills: 0, multiplier: 1, shield: false, magnet: false, double: false, fps: "", board: 0, rides: 0 });
+  const [hud, setHud] = useState<Hud>({ distance: 0, quills: 0, multiplier: 1, shield: false, magnet: false, double: false, fps: "", board: 0, rides: 0, hearts: 3, maxHearts: 3, magnetLeft: 0, doubleLeft: 0, boost: false });
+  // the hearts row shakes when one is lost and pops when one comes back
+  const [heartFx, setHeartFx] = useState<{ kind: "lost" | "won"; id: number } | null>(null);
   const [state, setState] = useState<RunSimulation["state"]>("running");
   const [gate, setGate] = useState<Encounter | null>(null);
   // the question panel stays up until its gate is passed; "Hide" tucks it into a letter chip
   const [gateMin, setGateMin] = useState(false);
   const gateRef = useRef<{ z: number; from: number } | null>(null);
   const gateBarRef = useRef<HTMLDivElement | null>(null);
+  const gatePanelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => setGateMin(false), [gate]);
   const [card, setCard] = useState<{ q: GameQuestion; enc: Encounter } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -93,7 +103,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       seed,
       runId,
       provider: provider ?? { next: () => null },
-      encounterSpacing: provider ? [220, 320] : null,
+      encounterSpacing: provider ? undefined : null,
+      quizPace: pace,
       calmMode: settings.calmMode,
       startQuills: walletQuills,
       loadout,
@@ -129,6 +140,9 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           break;
         }
         case "powerup": audio.sfx("powerup", { volume: 0.5, vary: 0 }); break;
+        case "hit": audio.sfx("crash", { volume: 0.55, rate: 1.15, vary: 0.03 }); break;
+        case "boost": audio.sfx("whoosh", { volume: 0.45, rate: 1.1, vary: 0 }); break;
+        case "smash": audio.sfx("bump", { volume: 0.5, rate: 1.2, vary: 0.05 }); break;
         case "crash": audio.sfx("crash", { volume: 0.75, vary: 0.03 }); break;
         case "sideswipe": audio.sfx("bump", { volume: 0.6, vary: 0.04 }); break;
         case "gateResolved": audio.sfx(e.correct ? "correct" : "wrong", { volume: 0.6, vary: 0 }); break;
@@ -152,6 +166,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
     let musicLevel = -1;
     let stepIndex = 0;
     let ambTimer = 0;
+    let healed = false;
     const off = sim.on((e) => {
       sfx(e as { type: string; correct?: boolean });
       switch (e.type) {
@@ -162,7 +177,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         case "gateResolved":
           setGate(null);
           gateRef.current = null;
-          showToast(e.correct ? "Correct! +coins" : `Answer: ${e.feedback.correctAnswerText}`, e.correct ? "ok" : "bad");
+          showToast(e.correct ? `Correct! ×${sim.multiplier}${healed ? "  +♥" : ""}` : `Answer: ${e.feedback.correctAnswerText}`, e.correct ? "ok" : "bad");
+          healed = false;
           break;
         case "questionShown":
           setCard({ q: e.question, enc: e.encounter });
@@ -171,7 +187,16 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           showToast(e.defeated ? `Guardian defeated! ${e.correct}/${e.total}` : `The guardian retreats (${e.correct}/${e.total})`, e.defeated ? "ok" : "info");
           break;
         case "powerup":
-          showToast({ magnet: "Magnet!", shield: "Shield!", double: "Double coins!" }[e.kind], "info");
+          showToast({ magnet: "Magnet!", shield: "Shield!", double: "Double coins!", heart: sim.hearts >= sim.maxHearts ? "Heart! (+15 coins)" : "Heart!" }[e.kind], "info");
+          if (e.kind === "heart") setHeartFx({ kind: "won", id: Date.now() });
+          break;
+        case "hit":
+          showToast(e.reason === "caught" ? `Caught! ${e.hearts} ♥ left` : e.reason === "fell" ? `You fell! ${e.hearts} ♥ left` : `Ouch! ${e.hearts} ♥ left`, "bad");
+          setHeartFx({ kind: "lost", id: Date.now() });
+          break;
+        case "boost":
+          healed = e.healed;
+          if (e.healed) setHeartFx({ kind: "won", id: Date.now() });
           break;
         case "boardStart":
           showToast("Board!", "info");
@@ -269,6 +294,8 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       // the gate panel's bar shows how much of the approach is left
       const g = gateRef.current;
       if (g && gateBarRef.current) gateBarRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, (g.z - sim.z) / g.from))})`;
+      // close to the gate the answers are readable on the signs: the panel keeps only the question
+      if (g && gatePanelRef.current) gatePanelRef.current.classList.toggle("near", g.z - sim.z < 26);
       hudTimer += dt;
       if (hudTimer > 0.1) {
         hudTimer = 0;
@@ -283,6 +310,11 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
           fps: settings.showFps ? `${s.fps} fps · p95 ${s.p95Ms} ms` : "",
           board: Math.ceil(sim.boardT),
           rides: sim.boardChargesLeft,
+          hearts: sim.hearts,
+          maxHearts: sim.maxHearts,
+          magnetLeft: sim.magnetT / (loadout?.magnetSec ?? 10),
+          doubleLeft: sim.doubleT / (loadout?.doubleSec ?? 10),
+          boost: sim.boostT > 0,
         });
         setState(sim.state);
       }
@@ -326,20 +358,28 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
         >
           ❚❚
         </button>
+        <div key={heartFx?.id ?? 0} className={`hearts ${heartFx?.kind ?? ""}`} aria-label={`${hud.hearts} of ${hud.maxHearts} hearts`}>
+          {Array.from({ length: hud.maxHearts }, (_, i) => (
+            <svg key={i} viewBox="0 0 24 22" className={i < hud.hearts ? "full" : "empty"} aria-hidden>
+              <path d="M12 21s-8.5-5.2-10.6-10.2C-0.3 6.6 2.4 2 6.6 2c2.4 0 4.1 1.3 5.4 3.1C13.3 3.3 15 2 17.4 2c4.2 0 6.9 4.6 5.2 8.8C20.5 15.8 12 21 12 21z" />
+            </svg>
+          ))}
+        </div>
         <div className="stats">
           <span className="pill"><i className="dist-icon" aria-hidden /> {hud.distance} m</span>
-          <span className="pill coins"><i className="coin-icon" aria-hidden /> {hud.quills}{hud.multiplier > 1 && <span className="mult">×{hud.multiplier}</span>}</span>
+          <span className="pill coins"><i className="coin-icon" aria-hidden /> {hud.quills}{hud.multiplier > 1 && <span key={hud.multiplier} className={`mult m${hud.multiplier}`}>×{hud.multiplier}</span>}</span>
           {loadout?.board && (
             <button className="pill" style={{ border: 0, color: hud.board ? "var(--teal-500)" : undefined }} aria-label="Ride board" disabled={!hud.rides && !hud.board} onClick={() => intent("board")}>
               🛹 {hud.board ? `${hud.board}s` : `×${hud.rides}`}
             </button>
           )}
-          {(hud.shield || hud.magnet || hud.double) && (
-            <span className="pill small">
-              {hud.shield && "🛡 "}
-              {hud.magnet && "🧲 "}
-              {hud.double && "×2"}
-            </span>
+          {(hud.shield || hud.magnet || hud.double || hud.boost) && (
+            <div className="powers">
+              {hud.boost && <span className="power-chip boost" aria-label="Dash"><PowerIcon kind="boost" /></span>}
+              {hud.shield && <span className="power-chip shield" aria-label="Shield"><PowerIcon kind="shield" /></span>}
+              {hud.magnet && <span className="power-chip magnet" aria-label="Magnet" style={{ ["--left" as string]: hud.magnetLeft }}><PowerIcon kind="magnet" /><i /></span>}
+              {hud.double && <span className="power-chip double" aria-label="Double coins" style={{ ["--left" as string]: hud.doubleLeft }}><PowerIcon kind="double" /><i /></span>}
+            </div>
           )}
         </div>
       </div>
@@ -353,7 +393,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
             <span className="gate-chip-hint">tap to read</span>
           </button>
         ) : (
-          <div className="banner gate-panel" aria-live="assertive">
+          <div ref={gatePanelRef} className="banner gate-panel" aria-live="assertive">
             <div className="gate-head">
               <span className="topic">{gate.question.topicLabel} · run into your answer</span>
               <button className="gate-ok" data-sfx="minimize" onClick={() => setGateMin(true)} aria-label="Hide the question">Hide ▴</button>
@@ -433,7 +473,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
       {state === "crashed" && (
         <div className="overlay">
           <div className="card crash-card" style={{ width: 300, textAlign: "center" }}>
-            <h2>Crashed!</h2>
+            <h2>{hud.hearts <= 0 && hud.maxHearts > 1 ? "Out of hearts!" : "Crashed!"}</h2>
             <p className="muted">{hud.distance} m · 🪙 {hud.quills}</p>
             {canRevive && (
               <button
@@ -444,7 +484,7 @@ function RunInner({ runId, provider, walletQuills, settings, onFinish, onReport,
                   setState(sim?.state ?? "running");
                 }}
               >
-                Revive (100 🪙)
+                Revive with 2 ♥ (100 🪙)
               </button>
             )}
             <button className="btn primary block" style={{ marginTop: 8 }} onClick={finish}>
@@ -513,12 +553,46 @@ function IntroOverlay({ stage, mode }: { stage: IntroStage; mode: "city" | "temp
 }
 
 const TIPS = [
-  "Run into the lane with the right answer.",
+  "Run through the sign with the right answer.",
+  "A crash costs a heart. Every right answer wins one back.",
+  "Right answers raise your coin multiplier and give you a dash that smashes small obstacles.",
+  "Pick Hard on the Play screen for quick-fire questions every few seconds.",
   "Math questions pause the run, so take your time.",
   "Double-tap to ride your board: it saves you from one crash.",
   "Wrong answers never end your run. Read the explanation!",
   "Mistakes come back later so you can get them right.",
 ];
+
+/** HUD icons for the active power-ups (drawn to match the pickups in the world) */
+function PowerIcon({ kind }: { kind: "magnet" | "shield" | "double" | "boost" }) {
+  if (kind === "magnet")
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden>
+        <path d="M5 3h4v9a3 3 0 0 0 6 0V3h4v9a7 7 0 0 1-14 0z" fill="#e8352b" />
+        <path d="M5 3h4v3H5zM15 3h4v3h-4z" fill="#e9eef5" />
+      </svg>
+    );
+  if (kind === "shield")
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden>
+        <path d="M12 2l8 3c0 8-3 13-8 17C7 18 4 13 4 5z" fill="#ffc93a" />
+        <path d="M12 4.3l6 2.2c-.2 6.3-2.6 10.4-6 13.3-3.4-2.9-5.8-7-6-13.3z" fill="#22c7b2" />
+        <path d="M12 8l1.2 2.5 2.7.3-2 1.8.6 2.7L12 14l-2.5 1.3.6-2.7-2-1.8 2.7-.3z" fill="#fff" />
+      </svg>
+    );
+  if (kind === "double")
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden>
+        <circle cx="12" cy="12" r="10" fill="#ffc93a" stroke="#b97400" strokeWidth="1.5" />
+        <text x="12" y="16.3" textAnchor="middle" fontSize="11" fontWeight="900" fill="#8a4b00">×2</text>
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M13 2L4 14h6l-1 8 9-12h-6z" fill="#8ff0ff" />
+    </svg>
+  );
+}
 
 function LoadingScreen({ progress }: { progress: number }) {
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);

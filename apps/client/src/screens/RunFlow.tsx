@@ -11,7 +11,7 @@ import { checkAchievements, grant } from "../lib/achievements";
 import { characterModel, cosmeticsFor, loadoutFor } from "../lib/catalog";
 
 /** Builds a session pack, runs the game, then shows the knowledge report and run score. */
-export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: false, scoreBooster: false } }: { reviewerId: string | null; nav: Nav; mode?: "city" | "temple"; use?: { headStart: boolean; scoreBooster: boolean } }) {
+export function RunFlow({ reviewerId, nav, mode = "city", pace = "normal", use = { headStart: false, scoreBooster: false } }: { reviewerId: string | null; nav: Nav; mode?: "city" | "temple"; pace?: "easy" | "normal" | "hard"; use?: { headStart: boolean; scoreBooster: boolean } }) {
   // each mode has its own soundtrack; it keeps playing through revives and "run again"
   useEffect(() => audio.setMusic(mode), [mode]);
   const settings = useStore((s) => s.settings);
@@ -88,6 +88,7 @@ export function RunFlow({ reviewerId, nav, mode = "city", use = { headStart: fal
         loadout={runLoadout}
         characterModel={characterModel(profile.equipped)}
         mode={mode}
+        pace={pace}
         onReport={(id) => setReporting(id)}
         onFinish={async (result, walletSpent, perf, boardRidesUsed) => {
           const newBest = result.distanceM > store.state.profile.bestDistance && result.distanceM > 200;

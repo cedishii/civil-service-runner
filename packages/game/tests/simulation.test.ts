@@ -126,7 +126,7 @@ describe("track templates", () => {
       let total = 0;
       let count = 0;
       for (let seed = 0; seed < 6; seed++) {
-        const sim = new RunSimulation({ seed: `gaps-${seed}`, provider: noQuestions, encounterSpacing: null, mode });
+        const sim = new RunSimulation({ hearts: 1, seed: `gaps-${seed}`, provider: noQuestions, encounterSpacing: null, mode });
         sim.z = 2500;
         (sim as unknown as { fillTrack(): void }).fillTrack();
         const marks = [...sim.entities.filter((e) => ["low", "high", "wall", "cart", "train"].includes(e.kind)).map((e) => ({ from: e.z - halfDepth(e), to: e.z + halfDepth(e) })),
@@ -150,7 +150,7 @@ describe("track templates", () => {
   });
   it("minor debris trips you (no crash); a second trip while the pursuer is close gets you caught", () => {
     for (const mode of ["city", "temple"] as const) {
-      const sim = new RunSimulation({ seed: "trip", provider: noQuestions, encounterSpacing: null, mode });
+      const sim = new RunSimulation({ hearts: 1, seed: "trip", provider: noQuestions, encounterSpacing: null, mode });
       sim.entities = [{ id: 1, kind: "minor", lane: 1, z: 3 }];
       const events: string[] = [];
       sim.on((e) => events.push(e.type));
@@ -165,8 +165,8 @@ describe("track templates", () => {
     }
   });
   it("town runs get trains and tighter spacing as they go; ruins runs never get trains", () => {
-    const city = new RunSimulation({ seed: "trains", provider: noQuestions, encounterSpacing: null });
-    const ruins = new RunSimulation({ seed: "trains", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const city = new RunSimulation({ hearts: 1, seed: "trains", provider: noQuestions, encounterSpacing: null });
+    const ruins = new RunSimulation({ hearts: 1, seed: "trains", provider: noQuestions, encounterSpacing: null, mode: "temple" });
     // walk the track generator 2 km forward without playing (nothing is culled)
     for (const sim of [city, ruins]) {
       sim.z = 2000;
@@ -183,8 +183,8 @@ describe("track templates", () => {
 
 describe("runner simulation", () => {
   it("is deterministic for the same seed and inputs", () => {
-    const a = new RunSimulation({ seed: "abc", provider: noQuestions });
-    const b = new RunSimulation({ seed: "abc", provider: noQuestions });
+    const a = new RunSimulation({ hearts: 1, seed: "abc", provider: noQuestions });
+    const b = new RunSimulation({ hearts: 1, seed: "abc", provider: noQuestions });
     run(a, 5, autopilot);
     run(b, 5, autopilot);
     expect(a.z).toBeCloseTo(b.z, 6);
@@ -198,7 +198,7 @@ describe("runner simulation", () => {
   });
 
   it("changes lanes in about 0.12 s and clamps at the edges", () => {
-    const sim = new RunSimulation({ seed: "lanes", provider: noQuestions, encounterSpacing: null });
+    const sim = new RunSimulation({ hearts: 1, seed: "lanes", provider: noQuestions, encounterSpacing: null });
     sim.entities = [];
     sim.input("left");
     run(sim, 0.13);
@@ -210,7 +210,7 @@ describe("runner simulation", () => {
 
   it("jumps over low barriers and slides under high bars, but crashes into walls", () => {
     const mk = () => {
-      const s = new RunSimulation({ seed: "obs", provider: noQuestions, encounterSpacing: null });
+      const s = new RunSimulation({ hearts: 1, seed: "obs", provider: noQuestions, encounterSpacing: null });
       s.entities = [];
       return s;
     };
@@ -233,7 +233,7 @@ describe("runner simulation", () => {
   });
 
   it("buffers a jump pressed just before landing", () => {
-    const sim = new RunSimulation({ seed: "buf", provider: noQuestions, encounterSpacing: null });
+    const sim = new RunSimulation({ hearts: 1, seed: "buf", provider: noQuestions, encounterSpacing: null });
     sim.entities = [];
     sim.input("jump");
     run(sim, 0.52);
@@ -243,7 +243,7 @@ describe("runner simulation", () => {
   });
 
   it("a shield absorbs one crash", () => {
-    const sim = new RunSimulation({ seed: "sh", provider: noQuestions, encounterSpacing: null });
+    const sim = new RunSimulation({ hearts: 1, seed: "sh", provider: noQuestions, encounterSpacing: null });
     sim.entities = [{ id: 1, kind: "wall", lane: 1, z: 3 }];
     sim.shield = true;
     run(sim, 0.5);
@@ -253,7 +253,7 @@ describe("runner simulation", () => {
 
   it("the autopilot survives 2.5 km on 25 seeds (the track is always fair, at full difficulty too)", () => {
     for (let s = 0; s < 25; s++) {
-      const sim = new RunSimulation({ seed: `fair-${s}`, provider: noQuestions, encounterSpacing: null });
+      const sim = new RunSimulation({ hearts: 1, seed: `fair-${s}`, provider: noQuestions, encounterSpacing: null });
       let guard = 0;
       while (sim.z < 2500 && sim.state === "running" && guard++ < 60 * 300) {
         autopilot(sim);
@@ -265,7 +265,7 @@ describe("runner simulation", () => {
   });
 
   it("collects quills along the way", () => {
-    const sim = new RunSimulation({ seed: "q", provider: noQuestions, encounterSpacing: null });
+    const sim = new RunSimulation({ hearts: 1, seed: "q", provider: noQuestions, encounterSpacing: null });
     run(sim, 20, autopilot);
     expect(sim.quills).toBeGreaterThan(0);
   });
@@ -275,7 +275,7 @@ describe("question encounters", () => {
   it("gates slow time and are answered by the lane the runner is in", () => {
     const c = clock();
     const provider = new FakeProvider(2);
-    const sim = new RunSimulation({ seed: "gate", provider, encounterSpacing: [80, 80], now: c.now });
+    const sim = new RunSimulation({ hearts: 1, seed: "gate", provider, encounterSpacing: [80, 80], now: c.now });
     sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart", "train"].includes(e.kind));
     const events: string[] = [];
     sim.on((e) => events.push(e.type));
@@ -302,7 +302,7 @@ describe("question encounters", () => {
 
   it("checkpoints pause the run, and wrong answers do not end it", () => {
     const provider = new FakeProvider(4);
-    const sim = new RunSimulation({ seed: "cp", provider, encounterSpacing: [60, 60], calmMode: true });
+    const sim = new RunSimulation({ hearts: 1, seed: "cp", provider, encounterSpacing: [60, 60], calmMode: true });
     let asked = 0;
     for (let i = 0; i < 60 * 120 && asked < 3; i++) {
       sim.entities = sim.entities.filter((e) => !["low", "high", "wall", "cart", "train"].includes(e.kind));
@@ -325,7 +325,7 @@ describe("question encounters", () => {
   });
 
   it("pause stops time and resume restores the previous state", () => {
-    const sim = new RunSimulation({ seed: "p", provider: noQuestions, encounterSpacing: null });
+    const sim = new RunSimulation({ hearts: 1, seed: "p", provider: noQuestions, encounterSpacing: null });
     sim.entities = [];
     run(sim, 1);
     const z = sim.z;
@@ -338,7 +338,7 @@ describe("question encounters", () => {
   });
 
   it("revive costs quills, works once, and clears obstacles ahead", () => {
-    const sim = new RunSimulation({ seed: "rv", provider: noQuestions, encounterSpacing: null, startQuills: 300 });
+    const sim = new RunSimulation({ hearts: 1, seed: "rv", provider: noQuestions, encounterSpacing: null, startQuills: 300 });
     sim.entities = [{ id: 1, kind: "wall", lane: 1, z: 3 }, { id: 2, kind: "wall", lane: 1, z: 20 }];
     run(sim, 0.5);
     expect(sim.state).toBe("crashed");
@@ -380,7 +380,7 @@ export type { Intent };
 describe("shop loadout (game only)", () => {
   const board = { id: "b1", ability: "none" as const, color: "#fff" };
   it("a board ride uses a charge and absorbs one crash", () => {
-    const sim = new RunSimulation({ seed: "bd", provider: noQuestions, encounterSpacing: null, loadout: { board, boardCharges: 2 } });
+    const sim = new RunSimulation({ hearts: 1, seed: "bd", provider: noQuestions, encounterSpacing: null, loadout: { board, boardCharges: 2 } });
     sim.entities = [{ id: 1, kind: "wall", lane: 1, z: 6 }];
     sim.input("board");
     expect(sim.boardActive).toBe(true);
@@ -391,10 +391,10 @@ describe("shop loadout (game only)", () => {
     expect(sim.boardChargesUsed).toBe(1);
   });
   it("cannot ride without a board or charges, and a ride ends after 30 s", () => {
-    const none = new RunSimulation({ seed: "bd2", provider: noQuestions, encounterSpacing: null });
+    const none = new RunSimulation({ hearts: 1, seed: "bd2", provider: noQuestions, encounterSpacing: null });
     none.input("board");
     expect(none.boardActive).toBe(false);
-    const sim = new RunSimulation({ seed: "bd3", provider: noQuestions, encounterSpacing: null, loadout: { board, boardCharges: 1 } });
+    const sim = new RunSimulation({ hearts: 1, seed: "bd3", provider: noQuestions, encounterSpacing: null, loadout: { board, boardCharges: 1 } });
     sim.input("board");
     for (let i = 0; i < 31 * 60; i++) {
       sim.entities = [];
@@ -406,7 +406,7 @@ describe("shop loadout (game only)", () => {
   });
   it("the high-jump board jumps higher", () => {
     const peak = (ability: "none" | "high_jump") => {
-      const sim = new RunSimulation({ seed: "hj", provider: noQuestions, encounterSpacing: null, loadout: { board: { ...board, ability }, boardCharges: 1 } });
+      const sim = new RunSimulation({ hearts: 1, seed: "hj", provider: noQuestions, encounterSpacing: null, loadout: { board: { ...board, ability }, boardCharges: 1 } });
       sim.entities = [];
       sim.input("board");
       sim.input("jump");
@@ -420,7 +420,7 @@ describe("shop loadout (game only)", () => {
     expect(peak("high_jump")).toBeGreaterThan(peak("none") * 1.4);
   });
   it("upgrades lengthen power-ups; head start gives a shield and a multiplier", () => {
-    const sim = new RunSimulation({ seed: "up", provider: noQuestions, encounterSpacing: null, loadout: { magnetSec: 20, startShield: true, startMultiplier: 2 } });
+    const sim = new RunSimulation({ hearts: 1, seed: "up", provider: noQuestions, encounterSpacing: null, loadout: { magnetSec: 20, startShield: true, startMultiplier: 2 } });
     expect(sim.shield).toBe(true);
     expect(sim.multiplier).toBe(2);
     sim.entities = [{ id: 9, kind: "magnet", lane: 1, z: 2, y: 0.8 }];
@@ -431,7 +431,7 @@ describe("shop loadout (game only)", () => {
 
 describe("jump feel", () => {
   it("jumps clearly higher (2.3 m apex) with a fast rise and a heavier fall", () => {
-    const sim = new RunSimulation({ seed: "jf", provider: noQuestions, encounterSpacing: null });
+    const sim = new RunSimulation({ hearts: 1, seed: "jf", provider: noQuestions, encounterSpacing: null });
     sim.entities = [];
     const events: string[] = [];
     sim.on((e) => events.push(e.type));
@@ -461,21 +461,21 @@ describe("temple mode", () => {
     }
   };
   it("places corners on 40 m boundaries and has no carts", () => {
-    const sim = new RunSimulation({ seed: "tm1", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const sim = new RunSimulation({ hearts: 1, seed: "tm1", provider: noQuestions, encounterSpacing: null, mode: "temple" });
     runTo(sim, 600, () => sim.junctions.forEach((j) => j.turned = true));
     expect(sim.junctions.length).toBeGreaterThan(1);
     for (const j of sim.junctions) expect(j.z % 40).toBe(0);
-    const city = new RunSimulation({ seed: "tm1", provider: noQuestions, encounterSpacing: null, mode: "city" });
+    const city = new RunSimulation({ hearts: 1, seed: "tm1", provider: noQuestions, encounterSpacing: null, mode: "city" });
     expect(city.junctions).toHaveLength(0);
   });
   it("turning in the corner's direction survives; missing it falls off", () => {
-    const ok = new RunSimulation({ seed: "tm2", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const ok = new RunSimulation({ hearts: 1, seed: "tm2", provider: noQuestions, encounterSpacing: null, mode: "temple" });
     runTo(ok, 1000, () => {
       const j = ok.junctions.find((k) => !k.resolved && k.z - ok.z < 10);
       if (j && !j.turned) ok.input(j.dir);
     });
     expect(ok.state).toBe("running");
-    const miss = new RunSimulation({ seed: "tm2", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const miss = new RunSimulation({ hearts: 1, seed: "tm2", provider: noQuestions, encounterSpacing: null, mode: "temple" });
     const events: string[] = [];
     miss.on((e) => events.push(e.type));
     runTo(miss, 1000);
@@ -483,13 +483,13 @@ describe("temple mode", () => {
     expect(events).toContain("fell");
   });
   it("a swipe the wrong way at a corner is just a lane change", () => {
-    const sim = new RunSimulation({ seed: "tm3", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const sim = new RunSimulation({ hearts: 1, seed: "tm3", provider: noQuestions, encounterSpacing: null, mode: "temple" });
     runTo(sim, 1000, () => sim.junctions.forEach((j) => { if (!j.resolved && j.z - sim.z < 10 && !j.turned) j.turned = true; }));
     const j = sim.junctions[0]!;
     expect(j.resolved).toBe(true);
   });
   it("two stumbles close together let the pursuers catch you", () => {
-    const sim = new RunSimulation({ seed: "tm4", provider: noQuestions, encounterSpacing: null, mode: "temple" });
+    const sim = new RunSimulation({ hearts: 1, seed: "tm4", provider: noQuestions, encounterSpacing: null, mode: "temple" });
     const events: string[] = [];
     sim.on((e) => events.push(e.type));
     // clip the side of a wall while changing lanes (a stumble, not a crash)

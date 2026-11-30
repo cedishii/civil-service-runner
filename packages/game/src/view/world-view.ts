@@ -19,6 +19,8 @@ import { SECTIONS, SECTION_TILES, TILE, paletteAt, sectionAtZ, sectionFor, type 
 import { Drifters, Particles, SpeedLines } from "./vfx";
 import { makeLetterLabel, type Cosmetics, type Quality } from "./game-view";
 import { buildBoard } from "./character";
+import { animateGate, buildAnswerGate, resolveGate } from "./gates";
+import { CoinNumbers, POWER_COLOR, PowerAura, animatePickup, buildPickup, type PowerKind } from "./pickups";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const SLOTS = 5;
@@ -131,6 +133,10 @@ export class WorldView {
   private frameNo = 0;
   private bones: Record<string, THREE.Object3D> = {};
   private landingUntil = 0;
+  private aura = new PowerAura();
+  private numbers = new CoinNumbers(10);
+  private lastDt = 1 / 60;
+  private hitFlash = 0;
 
   constructor(canvas: HTMLCanvasElement, private sim: RunSimulation, private lib: AssetLibrary, quality: Quality, cosmetics: Cosmetics, characterId: string, mode: GameMode = "city") {
     this.quality = quality;
@@ -276,7 +282,7 @@ export class WorldView {
     this.dust = new Particles(quality === "low" ? 40 : 120, false);
     this.drifters = quality === "low" ? null : new Drifters(quality === "high" ? 70 : 40);
     this.lines = new SpeedLines(quality === "low" ? 12 : 26);
-    this.scene.add(this.sparks.points, this.dust.points, this.lines.mesh);
+    this.scene.add(this.sparks.points, this.dust.points, this.lines.mesh, this.aura.group, this.numbers.group);
     if (this.drifters) this.scene.add(this.drifters.mesh);
 
     this.off = sim.on((e) => this.onEvent(e));
@@ -305,11 +311,44 @@ export class WorldView {
     switch (e.type) {
       case "quill":
         this.sparks.emit(at, new THREE.Color(1, 0.82, 0.35), 6, { speed: 2.5, up: 2, size: 0.28, life: 0.45 });
+        this.numbers.pop(new THREE.Vector3(this.sim.x, this.sim.y + 2.6, this.sim.z + 1.2), e.amount, this.sim.multiplier);
         break;
       case "powerup":
-        this.sparks.emit(at, new THREE.Color(e.kind === "magnet" ? 0xff8a7a : e.kind === "shield" ? 0x5ff0dc : 0xb7a8ff), 40, { speed: 5, up: 2, size: 0.4, life: 0.8 });
+        this.sparks.emit(at, new THREE.Color(POWER_COLOR[e.kind]), 50, { speed: 5.5, up: 2.5, size: 0.42, life: 0.85 });
+        this.sparks.emit(at, new THREE.Color(0xffffff), 16, { speed: 3, up: 3, size: 0.3, life: 0.6 });
         break;
-      case "gateResolved":
+      case "hit":
+        // a hit costs a heart: a hard jolt, a red burst and the runner blinks while safe
+        this.shake = 0.6;
+        this.camDip = 1;
+        this.hitFlash = 1;
+        this.stumbleStart = this.time;
+        this.sparks.emit(at, new THREE.Color(0xff4f5e), 36, { speed: 6, up: 2.5, size: 0.45, life: 0.7 });
+        this.dust.emit(new THREE.Vector3(this.sim.x, 0.2, this.sim.z + 0.8), new THREE.Color(0.85, 0.75, 0.6), 24, { speed: 4, up: 1.4, size: 0.8, life: 0.7, gravity: 2 });
+        break;
+      case "boost":
+        // a right answer: a burst of light, the dash trail, and a heart floating up if one came back
+        this.sparks.emit(at, new THREE.Color(0x8ff0ff), 50, { speed: 6, up: 2, size: 0.4, life: 0.7 });
+        if (e.healed) this.sparks.emit(at.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Color(0xff4f7a), 30, { speed: 2.5, up: 4, size: 0.5, life: 0.9 });
+        break;
+      case "smash": {
+        const m = this.meshes.get(e.id);
+        const p = m ? new THREE.Vector3(m.position.x, 1, m.position.z) : at;
+        this.shake = Math.max(this.shake, 0.25);
+        this.sparks.emit(p, new THREE.Color(0x8ff0ff), 30, { speed: 7, up: 3, size: 0.4, life: 0.6 });
+        this.dust.emit(p, new THREE.Color(0.8, 0.72, 0.6), 18, { speed: 6, up: 2, size: 0.7, life: 0.6, gravity: 3 });
+        break;
+      }
+      case "gateResolved": {
+        // the sign you ran through breaks loose; the right answer's sign turns green
+        const ent = this.sim.entities.find((x) => x.kind === "gate" && x.encounterId === e.encounter.id);
+        const gm = ent ? this.meshes.get(ent.id) : undefined;
+        if (gm) {
+          const lanes = e.encounter.choicesByLane;
+          const right = e.correct ? this.sim.lane : lanes.findIndex((c) => c && c.text === e.feedback.correctAnswerText);
+          resolveGate(gm, this.sim.lane, right >= 0 ? right : null, this.sim.speed);
+        }
+      }
         this.sparks.emit(at.add(new THREE.Vector3(0, 0.6, 1)), new THREE.Color(e.correct ? 0x46e0c8 : 0xff6b5c), e.correct ? 60 : 30, { speed: 6, up: 3, size: 0.45, life: 0.9 });
         if (e.correct) {
           const yes = this.rig.actions["emote-yes"];
@@ -395,6 +434,7 @@ export class WorldView {
     const tStart = performance.now();
     const sim = this.sim;
     this.time += dt;
+    this.lastDt = dt;
     this.adaptResolution(dt);
     const pz = sim.z;
 
@@ -479,7 +519,15 @@ export class WorldView {
     this.sparks.update(dt);
     this.dust.update(dt);
     this.drifters?.update(dt, this.time, pz);
-    this.lines.update(dt, pz, sim.speed, sim.boardActive || sim.magnetT > 0);
+    this.lines.update(dt, pz, sim.speed, sim.boardActive || sim.magnetT > 0 || sim.boostT > 0);
+    // power-up auras on the runner, the dash trail and the coin numbers
+    this.aura.group.position.set(sim.x, sim.y, sim.z);
+    this.aura.group.visible = sim.state !== "crashed" && sim.state !== "over";
+    this.aura.update(this.time, { shield: sim.shield, magnet: sim.magnetT > 0, double: sim.doubleT > 0, boost: sim.boostT });
+    if (sim.boostT > 0 && sim.state === "running") this.sparks.emit(new THREE.Vector3(sim.x + (Math.random() - 0.5) * 0.8, sim.y + 0.4 + Math.random() * 1.2, sim.z - 0.6), new THREE.Color(Math.random() < 0.5 ? 0x8ff0ff : 0xffffff), 2, { speed: 1.2, up: 0.4, size: 0.32, life: 0.4, gravity: 0 });
+    if (sim.doubleT > 0 && Math.random() < 0.25) this.sparks.emit(new THREE.Vector3(sim.x + (Math.random() - 0.5) * 1.4, sim.y + Math.random() * 2, sim.z), new THREE.Color(0xffd34a), 1, { speed: 0.6, up: 1, size: 0.26, life: 0.6, gravity: 0 });
+    this.numbers.update(dt, new THREE.Vector3(sim.x, sim.y, sim.z));
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 2.5);
 
     // camera: smooth follow, speed FOV kick, shake
     this.camX = THREE.MathUtils.damp(this.camX, sim.x * 0.85, 9, dt); // stay on the runner's lane
@@ -517,7 +565,7 @@ export class WorldView {
     }
     // lean slightly into the route's turns
     this.camera.rotateZ(-CURVE.value.y * 18);
-    const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.25 + (sim.boardActive ? 2 : 0);
+    const fov = this.fovBase + Math.max(0, sim.speed - 10) * 0.25 + (sim.boardActive ? 2 : 0) + (sim.boostT > 0 ? 4 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fov, 3, dt);
       this.camera.updateProjectionMatrix();
@@ -591,6 +639,8 @@ export class WorldView {
       root.position.y -= 0.18 * k;
       root.position.z -= 0.15 * k;
     }
+    // blink while safe after a hit (not during the dash)
+    root.visible = !(sim.invulnerable && sim.boostT <= 0 && sim.state === "running") || Math.floor(this.time * 14) % 2 === 0;
     if (sim.sliding && Math.random() < 0.6) this.dust.emit(new THREE.Vector3(sim.x + (Math.random() - 0.5) * 0.6, 0.08, sim.z - 0.2), new THREE.Color(0.88, 0.8, 0.64), 1, { speed: 1.2, up: 0.3, size: 0.5, life: 0.35, gravity: 0.5 });
     if (this.board) {
       this.board.visible = sim.boardActive && (sim.boardT > 3 || Math.floor(this.time * 8) % 2 === 0);
@@ -716,10 +766,8 @@ export class WorldView {
         obj.position.y = (e.y ?? 0.35) - 0.25 + Math.sin(this.time * 4 + e.id) * 0.1;
         // magnet: coins fly toward the runner
         if (sim.magnetT > 0 && Math.abs(e.z - sim.z) < 7) obj.position.x = THREE.MathUtils.lerp(obj.position.x, sim.x, 0.15);
-      } else if (e.kind === "magnet" || e.kind === "shield" || e.kind === "double") {
-        obj.rotation.y = this.time * 2;
-        obj.position.y = 0.6 + Math.sin(this.time * 3) * 0.15;
-      }
+      } else if (obj.userData.power) animatePickup(obj, this.time, e.id);
+      else if (e.kind === "gate") animateGate(obj, this.lastDt);
     }
     for (const [id, obj] of this.meshes) {
       if (!seen.has(id)) {
@@ -727,7 +775,8 @@ export class WorldView {
         (obj.userData.dispose as (() => void) | undefined)?.();
         obj.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-          if (m && m.map && m.userData.ownTexture) {
+          // (material arrays, like the ×2 coin's, are shared and never disposed here)
+          if (m && !Array.isArray(m) && m.map && m.userData.ownTexture) {
             m.map.dispose();
             m.dispose();
           }
@@ -859,33 +908,22 @@ export class WorldView {
       }
       case "magnet":
       case "shield":
-      case "double": {
-        const name = e.kind === "magnet" ? "p:star" : e.kind === "shield" ? "p:heart" : "p:jewel";
-        g.add(place(lib, name, 0, 0, 0, 0, 2.3));
-        const glow = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 32), new THREE.MeshBasicMaterial({ color: e.kind === "magnet" ? 0xffb35c : e.kind === "shield" ? 0x5ff0dc : 0xb7a8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
-        glow.position.y = 0.45;
-        g.add(glow);
-        break;
+      case "double":
+      case "heart": {
+        const p = buildPickup(e.kind as PowerKind);
+        p.position.copy(g.position);
+        return p;
       }
       case "gate": {
+        // the question on a billboard over the track, each answer on a sign in its lane: run through one
         g.position.x = 0;
-        // stone pillars with banners and a wooden answer sign over each lane
-        for (const side of [-1, 1]) {
-          g.add(place(lib, "pillar-stone", side * 4.2, 0, 0, 0, [KIT, KIT * 1.6, KIT]));
-          g.add(place(lib, side > 0 ? "banner-red" : "banner-green", side * 4.2, 1.2, 0, side > 0 ? Math.PI : 0, [2, 2.4, 2]));
-        }
         const enc = this.sim.encounters.find((en) => en.id === e.encounterId);
-        enc?.choicesByLane.forEach((choice, lane) => {
-          if (!choice) return;
-          const lx = laneX(lane);
-          g.add(place(lib, "p:sign", lx, 0, 0, Math.PI, [5.2, 5.8, 3]));
-          const label = makeLetterLabel(String.fromCharCode(65 + lane));
-          label.userData.ownTexture = true;
-          const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.22), label);
-          panel.position.set(lx, 2.6, -0.32);
-          panel.rotation.y = Math.PI;
-          g.add(panel);
-        });
+        if (enc?.question) {
+          const gate = buildAnswerGate(enc.question.prompt, enc.question.topicLabel, enc.choicesByLane);
+          gate.position.set(0, 0, e.z);
+          return gate;
+        }
+        g.add(place(lib, "pillar-stone", 0, 0, 0, 0, [KIT, KIT * 1.6, KIT]));
         break;
       }
       case "checkpoint": {
