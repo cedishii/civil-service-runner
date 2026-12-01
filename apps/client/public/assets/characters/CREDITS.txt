@@ -1,0 +1,9 @@
+The h-*.glb runner characters are avatars from 100Avatars by Polygonal Mind
+(https://github.com/polygonalmind/100avatars), released "to use and implement on any project",
+with the request not to sell the avatars themselves without major modification. In this game they
+are unlocked with in-game coins only; they are never sold.
+
+They were converted with scripts/build-characters.mjs (textures resized to 512 px WebP, facial
+blend shapes and VRM data removed). Their animation is generated in code (packages/game/src/view/humanoid.ts).
+
+The other character files (male-*, female-*, worker, knight, raider) are from Kenney's Mini Characters kit (CC0).

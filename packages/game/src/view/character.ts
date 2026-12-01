@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { proportionsFor } from "./assets";
+import { humanoidPose, isHumanoid, prepareHumanoid } from "./humanoid";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Accessory, Cosmetics } from "./game-view";
@@ -178,9 +179,19 @@ export function mountPreview(canvas: HTMLCanvasElement, look: Pick<Cosmetics, "b
 
 // ---------- shop previews with the real character models ----------
 
-const gltfCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>();
-function loadGltf(url: string) {
-  if (!gltfCache.has(url)) gltfCache.set(url, new GLTFLoader().loadAsync(url) as Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>);
+type CharAsset = { scene: THREE.Object3D; animations: THREE.AnimationClip[]; humanoid: boolean };
+const gltfCache = new Map<string, Promise<CharAsset>>();
+/** a character file, with generated clips for humanoids (loaded once per url) */
+function loadGltf(url: string): Promise<CharAsset> {
+  if (!gltfCache.has(url))
+    gltfCache.set(
+      url,
+      new GLTFLoader().loadAsync(url).then((g) => {
+        if (!isHumanoid(g.scene)) return { scene: g.scene, animations: g.animations, humanoid: false };
+        const h = prepareHumanoid(g.scene);
+        return { scene: h.scene, animations: h.clips, humanoid: true };
+      }),
+    );
   return gltfCache.get(url)!;
 }
 
@@ -199,7 +210,7 @@ function studio(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera } {
 }
 
 /** Turntable preview of a character model playing its idle animation (and its board, if any). */
-export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, boardColor?: string | null): () => void {
+export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, boardColor?: string | null, gesture?: string): () => void {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -210,15 +221,31 @@ export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, bo
   let mixer: THREE.AnimationMixer | null = null;
   let pose: () => void = () => {};
   let disposed = false;
+  // the character's own gesture now and then, between idles
+  let gestureAt = 1.2;
+  let playGesture: (() => void) | null = null;
   void loadGltf(url).then((g) => {
     if (disposed) return;
     const model = cloneSkinned(g.scene);
-    model.scale.setScalar(1.3);
+    model.scale.setScalar(g.humanoid ? 1.35 : 1.3);
     holder.add(model);
-    mixer = new THREE.AnimationMixer(model);
-    pose = proportionsFor(model);
-    const idle = g.animations.find((a) => a.name === "idle");
-    if (idle) mixer.clipAction(idle).play();
+    const mx = new THREE.AnimationMixer(model);
+    mixer = mx;
+    pose = g.humanoid ? humanoidPose(model) : proportionsFor(model);
+    const idleClip = g.animations.find((a) => a.name === "idle");
+    const idle = idleClip ? mx.clipAction(idleClip) : null;
+    idle?.play();
+    const gClip = gesture ? g.animations.find((a) => a.name === gesture) : undefined;
+    if (gClip && idle) {
+      const act = mx.clipAction(gClip);
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = false;
+      playGesture = () => {
+        act.reset().setEffectiveWeight(1).play();
+        act.crossFadeFrom(idle, 0.25, true);
+        setTimeout(() => !disposed && idle.reset().play().crossFadeFrom(act, 0.3, true), gClip.duration * 1000 - 250);
+      };
+    }
     if (boardColor) {
       const b = buildBoard(boardColor);
       b.scale.setScalar(0.8);
@@ -236,9 +263,14 @@ export function mountCharacterPreview(canvas: HTMLCanvasElement, url: string, bo
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
     }
-    mixer?.update((t - last) / 1000);
+    const dt = (t - last) / 1000;
+    mixer?.update(dt);
     pose();
     last = t;
+    if (playGesture && (gestureAt -= dt) <= 0) {
+      gestureAt = 4.5;
+      playGesture();
+    }
     holder.rotation.y = Math.sin(t / 1800) * 0.6;
     renderer.render(scene, camera);
     raf = requestAnimationFrame(loop);
@@ -269,14 +301,14 @@ export function characterPortrait(url: string): Promise<string> {
         camera.position.set(0.3, 0.95, 2.3);
         camera.lookAt(0, 0.66, 0);
         const model = cloneSkinned(g.scene);
-        model.scale.setScalar(1.15);
+        model.scale.setScalar(g.humanoid ? 1.2 : 1.15);
         model.rotation.y = -0.35;
         const mixer = new THREE.AnimationMixer(model);
         const idle = g.animations.find((a) => a.name === "idle");
         if (idle) {
           mixer.clipAction(idle).play();
           mixer.update(0.4);
-          proportionsFor(model)();
+          (g.humanoid ? humanoidPose(model) : proportionsFor(model))();
         }
         scene.add(model);
         r.render(scene, camera);

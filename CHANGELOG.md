@@ -2,6 +2,23 @@
 
 Notable changes to the project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.17.0] - 2026-12-03
+
+### Added
+- **The runner collection:** 24 new runners with their own looks, styles and personalities, from the 100Avatars set by Polygonal Mind, sorted by rarity in the shop:
+  - **Common:** Kate (the new free starter), Shiro, Erika, Retroman, Cappy.
+  - **Rare:** Jimmy, Jen (hip-hop), Polydancer, Froggy, Olivia (explorer), Samuela (cyberpunk).
+  - **Epic:** Captain Cool and Rose (pirates), Dino Kid, Uni, Finn the shark, Cool Banana, Teddy, Moon Girl, Gnome David.
+  - **Legendary:** Astronaut, Hugo the alien, Aesthetica, Astrodisco.
+  - The original runners stay as the **Classic** collection; anything already bought is kept.
+- **Animation made for them in code:** a springy sprint with pumping arms and a bounce, a jump with a tuck, falling, a feet-first slide, crouch, idle with breathing and a look around, walking, the lobby's gestures, a crash, and a celebration on right answers that only moves the upper body so the legs keep running.
+- **Personal gestures:** every runner shows off in the shop preview with their own move: a wave, a hip-hop groove, a flex, a salute, a cheer, a cool crossed-arms lean or a twirl.
+- **Shop:** each runner shows a rarity badge (Common, Rare, Epic, Legendary, Classic) and a style tag; the grid is sorted by rarity and price, with a coloured edge for rare, epic and legendary.
+
+### Changed
+- New players start as Kate; players still on the old free starter (Marco) are switched to Kate once. Marco stays owned and can be equipped again.
+- Character files: each new runner is about 200 KB (512 px WebP texture, no facial blend shapes), built by `scripts/build-characters.mjs`.
+
 ## [0.16.0] - 2026-12-03
 
 ### Added

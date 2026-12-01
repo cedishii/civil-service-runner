@@ -6,6 +6,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 /** Kenney CC0 kit models are 1 unit per grid cell. World scale for town pieces. */
 export const KIT = 3;
 
+import { humanoidPose, prepareHumanoid } from "./humanoid";
+
 export interface CharacterRig {
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;
@@ -86,7 +88,8 @@ export class AssetLibrary {
     type G = { scene: THREE.Group; animations: THREE.AnimationClip[] };
     const files: [string, (g: G) => void][] = [
       ...kits.map((k) => [`${k}.glb`, (g: G) => lib.addKit(g.scene, AssetLibrary.KITS[k])] as [string, (g: G) => void]),
-      ...characterIds.map((id) => [`characters/${id}.glb`, (g: G) => lib.characters.set(id, { scene: g.scene, clips: g.animations })] as [string, (g: G) => void]),
+      // humanoid characters ("h-...") come without animation: their clips are generated for their skeleton
+      ...characterIds.map((id) => [`characters/${id}.glb`, (g: G) => lib.characters.set(id, id.startsWith("h-") ? prepareHumanoid(g.scene) : { scene: g.scene, clips: g.animations })] as [string, (g: G) => void]),
     ];
     let done = 0;
     await Promise.all(
@@ -148,7 +151,7 @@ export class AssetLibrary {
     const mixer = new THREE.AnimationMixer(root);
     const actions: Record<string, THREE.AnimationAction> = {};
     for (const clip of src.clips) actions[clip.name] = mixer.clipAction(clip);
-    return { root, mixer, actions, pose: proportionsFor(root) };
+    return { root, mixer, actions, pose: src.scene.userData.humanoid ? humanoidPose(root) : proportionsFor(root) };
   }
 }
 

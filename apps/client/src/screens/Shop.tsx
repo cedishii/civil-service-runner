@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { characterPortrait, mountCharacterPreview } from "@app/game";
-import { CATALOG, CONSUMABLES, characterModel, UPGRADES, UPGRADE_COSTS, cosmeticsFor, upgradeSeconds, type CatalogItem, type ConsumableId, type ItemKind, type UpgradeId } from "../lib/catalog";
+import { CATALOG, CONSUMABLES, RARITY_LABEL, characterModel, UPGRADES, UPGRADE_COSTS, cosmeticsFor, upgradeSeconds, type CatalogItem, type ConsumableId, type ItemKind, type UpgradeId } from "../lib/catalog";
 import { store, useStore } from "../lib/store";
 import { CurrencyBar, PriceButton, Segments, SheetTabs, SheetTitle, TileCard } from "../components/GameUI";
 import type { IconName } from "../components/GameIcon";
@@ -35,7 +35,8 @@ export function Shop({ onBack }: { onBack: () => void }) {
   const equip = (item: CatalogItem) => void store.updateProfile({ equipped: { ...profile.equipped, [item.kind]: item.id } });
 
   const kind: ItemKind | null = tab === "character" || tab === "board" ? tab : null;
-  const items = kind ? CATALOG.filter((c) => c.kind === kind) : [];
+  const ORDER = { common: 0, rare: 1, epic: 2, legendary: 3, classic: 4 } as const;
+  const items = kind ? CATALOG.filter((c) => c.kind === kind).sort((a, b) => (a.rarity ? ORDER[a.rarity] : 0) - (b.rarity ? ORDER[b.rarity] : 0) || a.price - b.price) : [];
   const selected = CATALOG.find((c) => c.id === focus && c.kind === kind) ?? CATALOG.find((c) => kind && c.id === profile.equipped[kind]) ?? items[0];
   // the preview shows the item being looked at, on top of what is equipped
   const look = { ...profile.equipped, ...(selected && kind ? { [kind]: selected.id } : {}) };
@@ -52,8 +53,14 @@ export function Shop({ onBack }: { onBack: () => void }) {
             <div className="gx-title" style={{ paddingBottom: 0 }}>
               <div className="gx-card-title" style={{ fontSize: "1.6em", color: "#3a4fd6", textTransform: "none" }}>{selected.name}</div>
               <div className="gx-sub" style={{ fontSize: "0.9em" }}>{selected.description}</div>
+              {selected.rarity && (
+                <div className="char-tags">
+                  <span className={`rarity ${selected.rarity}`}>{RARITY_LABEL[selected.rarity]}</span>
+                  {selected.vibe && <span className="vibe">{selected.vibe}</span>}
+                </div>
+              )}
             </div>
-            <Preview key={`${look.character}-${look.board}-${tab}`} model={characterModel(look)} board={tab === "board" ? cos.board : null} />
+            <Preview key={`${look.character}-${look.board}-${tab}`} model={characterModel(look)} board={tab === "board" ? cos.board : null} gesture={tab === "character" ? CATALOG.find((c) => c.id === look.character)?.gesture : undefined} />
           </div>
           <ItemAction item={selected} equipped={profile.equipped[selected.kind] === selected.id} has={owned.has(selected.id)} coins={profile.quills} onBuy={() => void buy(selected)} onEquip={() => equip(selected)} />
           <div className="gx-grid">
@@ -61,7 +68,7 @@ export function Shop({ onBack }: { onBack: () => void }) {
               const isEquipped = profile.equipped[item.kind] === item.id;
               const has = owned.has(item.id);
               return (
-                <button key={item.id} className={`gx-item ${selected.id === item.id ? "sel" : ""}`} data-sfx="select" onClick={() => setFocus(item.id)} aria-label={item.name}>
+                <button key={item.id} className={`gx-item ${selected.id === item.id ? "sel" : ""} ${item.rarity ? `r-${item.rarity}` : ""}`} data-sfx="select" onClick={() => setFocus(item.id)} aria-label={item.name}>
                   {item.model ? <Portrait model={item.model} swatch={item.swatch} /> : <BoardShape color={item.swatch} />}
                   <span className="gx-name">{item.name}</span>
                   <span className={`gx-tag ${isEquipped ? "eq" : has ? "own" : ""}`}>{isEquipped ? "On" : has ? "Owned" : item.price}</span>
@@ -149,11 +156,11 @@ function BoardShape({ color }: { color: string }) {
 
 const modelUrl = (model: string) => `${import.meta.env.BASE_URL}assets/characters/${model}.glb`;
 
-function Preview({ model, board }: { model: string; board: string | null | undefined }) {
+function Preview({ model, board, gesture }: { model: string; board: string | null | undefined; gesture?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // remounted by the parent's key when the look changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => (ref.current ? mountCharacterPreview(ref.current, modelUrl(model), board) : undefined), []);
+  useEffect(() => (ref.current ? mountCharacterPreview(ref.current, modelUrl(model), board, gesture) : undefined), []);
   return <canvas ref={ref} style={{ width: "100%", height: 250, display: "block" }} aria-label="Character preview" />;
 }
 

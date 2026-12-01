@@ -85,6 +85,8 @@ export interface Profile {
   /** id -> when its reward was claimed. Missing on older profiles, whose rewards were paid on unlock. */
   claimed?: Record<string, string>;
   lastReviewerId?: string;
+  /** set once the 0.17 starter switch (Marco to Kate) has been applied; Marco can still be equipped */
+  keptClassic?: boolean;
 }
 
 export interface RunRecord {
@@ -146,8 +148,8 @@ const DEFAULT_PROFILE: Profile = {
   bestDistance: 0,
   runs: 0,
   gameMs: 0,
-  inventory: ["char-courier", "board-paper", "trail-none", "env-archive"],
-  equipped: { character: "char-courier", board: "board-paper", trail: "trail-none", environment: "env-archive" },
+  inventory: ["char-kate", "char-courier", "board-paper", "trail-none", "env-archive"],
+  equipped: { character: "char-kate", board: "board-paper", trail: "trail-none", environment: "env-archive" },
   upgrades: { magnet: 0, double: 0 },
   consumables: { boardRides: 3, headStart: 0, scoreBooster: 0 },
   achievements: {},
@@ -472,8 +474,10 @@ function migrateProfile(p: Partial<Profile> | undefined): Profile {
   const merged = { ...DEFAULT_PROFILE, ...(p ?? {}) };
   return {
     ...merged,
-    inventory: [...new Set([...merged.inventory, "board-paper"])],
-    equipped: { ...DEFAULT_PROFILE.equipped, ...(p?.equipped ?? {}) },
+    // everyone owns the free runners (Kate joined in 0.17 as the new starter)
+    inventory: [...new Set([...merged.inventory, "board-paper", "char-kate", "char-courier"])],
+    equipped: { ...DEFAULT_PROFILE.equipped, ...(p?.equipped ?? {}), ...(p?.equipped?.character === "char-courier" && !p?.keptClassic ? { character: "char-kate" } : {}) },
+    keptClassic: true,
     upgrades: { ...DEFAULT_PROFILE.upgrades, ...(p?.upgrades ?? {}) },
     consumables: { ...DEFAULT_PROFILE.consumables, ...(p?.consumables ?? {}) },
   };
